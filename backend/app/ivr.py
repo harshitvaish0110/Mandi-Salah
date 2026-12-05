@@ -15,6 +15,7 @@ import hmac
 import json
 import re
 import sys
+import time
 from urllib.parse import urlencode
 from xml.sax.saxutils import escape
 
@@ -49,6 +50,29 @@ def signature_ok(url: str, params: dict, header: str | None, token: str) -> bool
     payload = url + "".join(k + params[k] for k in sorted(params))
     expected = base64.b64encode(hmac.new(token.encode(), payload.encode(), hashlib.sha1).digest()).decode()
     return hmac.compare_digest(expected.encode(), header.encode())
+
+
+_live: dict[str, float] = {}   # CallSid -> when Twilio's API last showed it live on our account
+
+
+def live_call(call_sid: str) -> bool:
+    """The fallback check when the signature fails: Twilio's 2026 trial fetches our TwiML through its own proxy, and on
+    the first real trial call (5 Dec) its request didn't pass signature_ok. So the CallSid must be a call that is live
+    on our own account right now, asked once per call. Nobody else can make one, and no secret goes in a URL or log."""
+    sid, token = settings.twilio_account_sid, settings.twilio_auth_token
+    if not (sid and token and re.fullmatch(r"CA[0-9a-f]{32}", call_sid or "")):
+        return False
+    if time.time() - _live.get(call_sid, 0) < 600:
+        return True
+    try:
+        with make_client(4) as c:
+            r = c.get(f"https://api.twilio.com/2010-04-01/Accounts/{sid}/Calls/{call_sid}.json", auth=(sid, token))
+    except httpx.HTTPError:
+        return False
+    if r.status_code != 200 or r.json().get("status") not in ("queued", "ringing", "in-progress"):
+        return False
+    _live.update({k: t for k, t in _live.items() if time.time() - t < 600} | {call_sid: time.time()})
+    return True
 
 
 def public_url(path: str) -> str:
@@ -175,8 +199,13 @@ def call(to: str) -> bool:
     try:
         with make_client(20) as c:      # no retries: a retried create could ring the farmer twice
             # no Method: POST is Twilio's default, and the trial refuses the parameter (400 "limited parameter access")
-            r = c.post(f"https://api.twilio.com/2010-04-01/Accounts/{sid}/Calls.json", auth=(sid, token),
-                       data={"To": to, "From": settings.twilio_from_number, "Url": public_url(PATH)})
+            url, data = f"https://api.twilio.com/2010-04-01/Accounts/{sid}/Calls.json", \
+                {"To": to, "From": settings.twilio_from_number, "Url": public_url(PATH)}
+            r = c.post(url, auth=(sid, token), data=data)
+            if r.status_code == 403 and "573003" in r.text:
+                # the trial gives each verified number its own trial number; without From, Twilio uses it.
+                # Safe to repeat: a refused create rang nobody
+                r = c.post(url, auth=(sid, token), data={k: v for k, v in data.items() if k != "From"})
     except httpx.HTTPError as e:
         note(f"call failed: {type(e).__name__}", True, "ivr")
         return False

@@ -171,3 +171,40 @@ def test_the_callback_asks_twilio_to_ring(monkeypatch):
     monkeypatch.setattr(settings, "public_base_url", "")
     monkeypatch.setattr(settings, "frontend_url", "")
     assert not ivr.call(FARMER) and len(sent) == 1                      # nowhere for Twilio to fetch the call from
+
+
+def test_on_the_trial_the_call_goes_from_the_number_twilio_assigned(monkeypatch):
+    forms = []
+
+    def twilio(req):
+        forms.append(dict(httpx.QueryParams(req.content.decode())))
+        if "From" in forms[-1]:
+            return httpx.Response(403, json={"code": 573003, "message": "The 'from' number isn't assigned to this "
+                                                                       "verified voice recipient."})
+        return httpx.Response(201, json={"sid": "CA1"})
+    monkeypatch.setattr(ivr, "make_client", lambda timeout: httpx.Client(transport=httpx.MockTransport(twilio)))
+    monkeypatch.setattr(settings, "twilio_account_sid", "AC1")
+    monkeypatch.setattr(settings, "twilio_auth_token", TOKEN)
+    monkeypatch.setattr(settings, "twilio_from_number", "+15550001111")
+    monkeypatch.setattr(settings, "public_base_url", BASE)
+    assert ivr.call(FARMER)
+    assert forms == [{"To": FARMER, "From": "+15550001111", "Url": f"{BASE}/api/ivr"},
+                     {"To": FARMER, "Url": f"{BASE}/api/ivr"}]
+
+
+def test_a_step_the_trial_proxy_fails_to_sign_is_answered_only_for_a_live_call_of_ours(line, monkeypatch):
+    live, ended, asked = "CA" + "1" * 32, "CA" + "2" * 32, []
+
+    def twilio(req):
+        asked.append(str(req.url))
+        sid = str(req.url).rsplit("/", 1)[1].removesuffix(".json")
+        return httpx.Response(200, json={"sid": sid, "status": "in-progress" if sid == live else "completed"})
+    monkeypatch.setattr(ivr, "make_client", lambda timeout: httpx.Client(transport=httpx.MockTransport(twilio)))
+    monkeypatch.setattr(settings, "twilio_account_sid", "AC1")
+    monkeypatch.setattr(ivr, "_live", {})
+    unsigned = {"Direction": "outbound-api", "To": FARMER}
+    assert line.post("/api/ivr", data={**unsigned, "CallSid": ended}).status_code == 403   # the call is over
+    assert line.post("/api/ivr", data={**unsigned, "CallSid": "CA1"}).status_code == 403   # not a call id: not asked
+    assert line.post("/api/ivr", data={**unsigned, "CallSid": live}).status_code == 200
+    assert line.post("/api/ivr?step=lang", data={**unsigned, "CallSid": live, "Digits": "3"}).status_code == 200
+    assert asked == [f"https://api.twilio.com/2010-04-01/Accounts/AC1/Calls/{s}.json" for s in (ended, live)]

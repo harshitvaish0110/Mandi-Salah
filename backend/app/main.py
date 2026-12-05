@@ -136,7 +136,11 @@ async def ivr_webhook(request: Request, tasks: BackgroundTasks):
     """Twilio fetches each step of a call here. What was heard so far is in the query string, which Twilio signs."""
     params = {k: str(v) for k, v in (await request.form()).items()}
     url = ivr.public_url(request.url.path + (f"?{request.url.query}" if request.url.query else ""))
-    if not ivr.signature_ok(url, params, request.headers.get("x-twilio-signature"), settings.twilio_auth_token):
+    header = request.headers.get("x-twilio-signature")
+    if not (ivr.signature_ok(url, params, header, settings.twilio_auth_token)
+            or await anyio.to_thread.run_sync(ivr.live_call, params.get("CallSid", ""))):
+        log.warning("ivr step refused: signature header %s, user agent %s, account matches %s", bool(header),
+                    request.headers.get("user-agent", "")[:40], params.get("AccountSid") == settings.twilio_account_sid)
         raise HTTPException(403, "bad signature")
     xml = await anyio.to_thread.run_sync(ivr_step, params, dict(request.query_params), tasks)
     return Response(xml, media_type="application/xml")

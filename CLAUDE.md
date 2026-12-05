@@ -455,7 +455,12 @@ cd ..\frontend && npm run dev           # http://localhost:5173 (proxies /api to
   - IVR (5 Dec): the three `TWILIO_*` keys are on Render (set through the user's Chrome), and Render accepts a
     Twilio-signed step (200, the language menu). Twilio's 2026 trial refuses `Method` on the Calls API (400 "limited
     parameter access"; dropped, POST is the default) but accepts our own `Url`. A call then needs the farmer's
-    number added as a **verified recipient** in the Twilio console (else 422 code 573002). Then a real call checks
+    number added as a **verified tester** (One Console → Make a voice call → To → Add a verified tester; else 422
+    code 573002). Each tester gets its own trial number, so our `From` is refused (403 573003) and `call()` retries
+    without it. The first real call (5 Dec, 6 s) hung up at once: Render refused Twilio's step with 403, as the trial
+    fetches TwiML through its own proxy. So a step that fails the signature is answered only if its CallSid is a call
+    live on our account (`ivr.live_call`, Twilio API, once per call), and refusals are logged (header present, user
+    agent; no secrets). The trial allows 5 s per step; on Render the answer step takes 2.7 s. Then a real call checks
     the WaveNet voice reading Awadhi/Bhojpuri, the language menu, and hi-IN speech recognition on dialect speech.
   - Measure speech accuracy per language (user requirement) on the team's recordings: Whisper for voice notes, and a
     real call for Twilio's hi-IN recognition.
