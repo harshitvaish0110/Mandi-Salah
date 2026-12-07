@@ -20,7 +20,10 @@ class Settings(BaseSettings):
     llm_model: str = "gemini-flash-lite-latest"
     # on a rate limit (Groq counts its free limits per model), the same question goes to this smaller model
     llm_fallback_model: str = "openai/gpt-oss-20b"
-    # voice notes, through the same key: Groq's Whisper (free tier: 7,200 audio seconds an hour)
+    # voice notes: Groq's Whisper (free tier: 7,200 audio seconds an hour), on the LLM key unless STT_API_KEY is set,
+    # so the LLM can move to another provider (OpenAI has no whisper-large-v3) while voice notes stay on Groq
+    stt_api_key: str = ""
+    stt_base_url: str = ""
     stt_model: str = "whisper-large-v3"
 
     datagov_api_key: str = ""

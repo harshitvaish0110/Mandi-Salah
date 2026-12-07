@@ -46,7 +46,7 @@ def _compat(c: httpx.Client, system: str, user: str, output_format: dict | None)
     if output_format:
         body["response_format"] = {"type": "json_schema",
                                    "json_schema": {"name": "fields", "schema": output_format["schema"], "strict": True}}
-    if settings.llm_model.startswith(("gemini", "openai/gpt-oss")):
+    if settings.llm_model.startswith(("gemini", "openai/gpt-oss", "gpt-5")):
         body["reasoning_effort"] = "low"          # these jobs are simple; thinking only adds seconds
     global last_error, last_model
     fallback = settings.llm_fallback_model if settings.llm_fallback_model != settings.llm_model else ""

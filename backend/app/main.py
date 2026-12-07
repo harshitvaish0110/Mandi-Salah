@@ -290,6 +290,8 @@ def get_answer(advice_id: str, lang: str | None = None, q: str | None = Query(No
     if not row:
         raise HTTPException(404, "no such answer")
     rec = json.loads(row["recommendation_json"])
+    if "answer" not in rec:                              # a mandi page's log row: facts only, no answer to show
+        raise HTTPException(404, "no such answer")
     facts = saved_facts(rec)
     if lang and lang in compose.LANGS and lang != rec["answer"]["lang"]:
         rec["answer"] = compose.render(facts, lang)

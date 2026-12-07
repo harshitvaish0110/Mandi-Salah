@@ -52,6 +52,17 @@ def test_purchase_centre_beats_a_mandi_below_msp(con, roads, monkeypatch):
             assert not re.search(r"[0-9०-९]", compose.render(f, lang, voice=True)["voice_text"]), lang
 
 
+def test_a_centre_that_beats_waiting_sells_this_week_not_on_the_wait_date(con, roads, monkeypatch):
+    monkeypatch.setattr(msp, "nearest_centre", lambda crop, lat, lon: None)
+    wait = {"sell_on": (TODAY + timedelta(days=30)).isoformat(), "hold_median_gain": 10,
+            "calendar": {"sell_window": []}}                  # waiting had won (30 days, beyond the calendar)
+    monkeypatch.setattr(decide_mod, "outlook_at", lambda *a: ("hold", wait))
+    paddy(con, 2100, 2150)
+    f = decide_mod.decide(con, Slots(crop="paddy", quantity=40, vehicle="tractor_trolley"), today=TODAY, origin=NEAR)
+    assert f["action"] == "sell_msp" and f["sell_on"] is None
+    assert f["calendar"]["sell_window"] == decide_mod.this_week(TODAY) and f["calendar"]["sell_window"][0] ==         TODAY.isoformat()
+
+
 def test_the_trip_is_to_the_nearest_purchase_centre_on_the_state_list(con, roads, monkeypatch):
     centres = {"paddy": [
         {"name": "Far Centre", "agency": "PCF", "block": "B", "place": "P", "location": "village", "address": "A",

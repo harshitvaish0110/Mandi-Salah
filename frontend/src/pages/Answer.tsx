@@ -14,6 +14,8 @@ const RouteMap = lazy(() => import('../components/RouteMap'))   // MapLibre load
 
 /** Google Maps directions from where we located the farmer (their pin, or the place they typed or said) to the mandi.
  *  A mandi we could only place at its district centre is looked up by name instead. */
+// the price row's own source (CEDA's history fills days the live feed lacks)
+const sourceName = (f: Facts) => f.source === 'ceda' ? 'CEDA Agri Market Data, Ashoka University' : 'Agmarknet via data.gov.in'
 const atDistrictCentre = (o: Option) => /district-(centre|fallback)$/.test(o.geocode_source ?? '')
 
 function directions(from: { lat: number; lon: number }, o: Option) {
@@ -251,7 +253,7 @@ export default function Answer() {
           {f.msp.source_url && <> · <a href={f.msp.source_url} target="_blank" rel="noreferrer">{lang === 'hi' ? 'स्रोत' : 'source'}</a></>}
         </p>
       ) : f.msp.known ? <p>{t.noMsp(cropName(f.crop, lang))}</p> : null}
-      {f.price_date && <p>{t.source}: <b className="font-semibold text-ink">Agmarknet via data.gov.in, {day(f.price_date, lang, true)}</b></p>}
+      {f.price_date && <p>{t.source}: <b className="font-semibold text-ink">{sourceName(f)}, {day(f.price_date, lang, true)}</b></p>}
       {f.assumed && <p>{t.costs}: <span className="font-semibold text-assumed">{t.assumed}</span></p>}
       {f.calendar && <p>{t.history}: CEDA Agri Market Data, Ashoka University</p>}
       <Link to="/" className="mt-3 inline-block text-sm font-semibold text-ink">{t.askAgain}</Link>
@@ -301,7 +303,7 @@ export default function Answer() {
             {why(f, m, lang) && <p className="mt-2 max-w-[60ch] text-[0.95rem] leading-snug text-muted">{why(f, m, lang)}</p>}
             {f.price_date && (
               <p className="mt-1 text-xs text-muted">
-                Agmarknet via data.gov.in, {day(f.price_date, lang, true)}
+                {sourceName(f)}, {day(f.price_date, lang, true)}
                 {f.assumed && <> · {lang === 'hi' ? 'ख़र्च' : 'costs'} <span className="font-semibold text-assumed">{t.assumed}</span></>}
               </p>
             )}

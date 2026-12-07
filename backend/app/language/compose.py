@@ -210,8 +210,9 @@ def render(facts: dict, lang: str, voice: bool = False, rephrase=None, dialect_f
     vals = values_for(facts, lang)
     prefix = templates()["hi"]["dialect_fallback"] + " " if dialect_fallback and lang == "hi" else ""
     text = prefix + fill(raw, vals, lang, voice)
-    # each template part on its own (the page leads with the action sentence); a rephrase merges them, so none then
-    part_texts = [] if used_llm else [fill(tset[k], vals, lang, voice) for k in keys]
+    # each template part on its own, always in the checked template wording (a rephrase merges the parts): the page
+    # leads with the action sentence, and SMS drops parts to stay short
+    part_texts = [fill(tset[k], vals, lang, voice) for k in keys]
     # the same answer with numbers and dates as words, for text-to-speech (web "listen" button, IVR)
     voice_text = prefix + fill(raw, vals, lang, True)
     return {"lang": lang, "text": text, "parts": keys, "part_texts": part_texts, "rephrased_by_llm": used_llm,

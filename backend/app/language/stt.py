@@ -1,4 +1,5 @@
-"""Speech to text for WhatsApp and Telegram voice notes: Whisper on the LLM_API_KEY's provider (Groq, free tier).
+"""Speech to text for WhatsApp and Telegram voice notes: Whisper on Groq (free tier), via STT_API_KEY / STT_BASE_URL
+or else the LLM_* ones.
 
 Whisper has no Awadhi or Bhojpuri; told the language is Hindi, it writes dialect speech in Devanagari, which the
 parser reads like typed text. Returns None on any failure; the farmer is then asked to try again or type.
@@ -17,13 +18,14 @@ last_error: str | None = None   # why the last transcription failed, for /api/he
 
 def transcribe(audio: bytes, filename: str = "voice.ogg") -> str | None:
     global last_error
-    if not (settings.llm_api_key and audio):
+    key, base = settings.stt_api_key or settings.llm_api_key, settings.stt_base_url or settings.llm_base_url
+    if not (key and audio):
         return None
     try:
         with make_client(30) as c:
-            r = request_with_retry(c, "POST", settings.llm_base_url.rstrip("/") + "/audio/transcriptions",
+            r = request_with_retry(c, "POST", base.rstrip("/") + "/audio/transcriptions",
                                    max_retries=1, sleep=lambda s: time.sleep(min(s, 2)),
-                                   headers={"Authorization": f"Bearer {settings.llm_api_key}"},
+                                   headers={"Authorization": f"Bearer {key}"},
                                    files={"file": (filename, audio)},
                                    data={"model": settings.stt_model, "language": "hi", "temperature": "0",
                                          "response_format": "json"})

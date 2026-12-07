@@ -57,6 +57,12 @@ An advisor that tells a UP farmer **whether to sell today, wait, store, or take 
     (`rules_parser.MARKERS`) now outvote the model's language call.
   - WhatsApp and Telegram voice notes go to Groq's `whisper-large-v3` on the same key (`app/language/stt.py`, free:
     7,200 audio seconds an hour), with language `hi` so it writes Devanagari.
+  - **OpenAI key expected 9 Dec (user, 8 Dec).** Ready for it: `STT_API_KEY` / `STT_BASE_URL` keep voice notes on
+    Groq (OpenAI has no whisper-large-v3); `reasoning_effort: low` is sent to gpt-5 models too. On Render set
+    `LLM_API_KEY`, `LLM_BASE_URL=https://api.openai.com/v1`, `LLM_MODEL`, `LLM_FALLBACK_MODEL` (an OpenAI model) and
+    the two `STT_*` (the Groq key and URL). These are `sync: false` in `render.yaml`: a `value:` there is written back
+    on every Blueprint sync, which the daily push triggers. Then re-run `eval_language` and `eval_followup` to measure
+    whether it is better, rather than presume it.
 - **Awadhi and Bhojpuri are first-class (user requirement, 26 Nov):** questions in, answers out, text and voice, with
   speech accuracy measured per language.
 - **Calls (user, 5 Dec):** the priority is that a caller speaking Bhojpuri is *understood*; the reply may be in
@@ -696,6 +702,16 @@ cd ..\frontend && npm run dev           # http://localhost:5173 (proxies /api to
       - **Now:** 20, 19, 20, 20 (79/80; 75 of 80 answered by gpt-oss-20b as the free limit ran out for 120b);
         rules unchanged at 60/80. The miss left: "dhan sukhai ke lawe ka padi?" → none.
   - 172 tests.
+- [x] (8 Dec) **Fixes from an outside audit** (user pasted it):
+  - A reworded (LLM) answer had no template parts, so the page hid the full answer and SMS skipped its shortening.
+    The parts now always come back in the checked wording.
+  - A bare village name now answers the MSP-only answer's "which district?" (it got the welcome).
+  - "Namaste!" with punctuation is a greeting, not a village.
+  - When the purchase centre beats a hold, the wait date is cleared and the calendar marks this week.
+  - A mandi page's log row (no answer in it) gives 404 at `/api/answer`, not a crash.
+  - The answer page names the price's own source (CEDA or data.gov.in), not always data.gov.in.
+  - Not changed: with no menu key, call prompts stay Hindi (the 5 Dec decision); the answer still follows the dialect.
+  - 175 tests.
 - [ ] Next steps:
   - IVR history (5 Dec; all fixed and verified by real calls on 6 Dec, see the IVR item): the three `TWILIO_*` keys are on Render (set through the user's Chrome), and Render accepts a
     Twilio-signed step (200, the language menu). Twilio's 2026 trial refuses `Method` on the Calls API (400 "limited

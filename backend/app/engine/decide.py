@@ -98,6 +98,10 @@ def decide(con, slots, *, today: date, origin: dict | None = None, client=None, 
     centre = msp_centre(msp_info, sell_at, nearest, qty, fleet, outlook, action, origin, slots) if weigh_msp else None
     if centre and centre["gain_per_qtl"] >= rules.load("costs")["msp_centre"]["min_gain_rs_per_qtl"]:
         action = "sell_msp"
+        if outlook.get("sell_on"):     # waiting had won, but the centre pays more today: sell this week, not later
+            outlook["sell_on"] = None
+            if outlook.get("calendar"):
+                outlook["calendar"]["sell_window"] = this_week(today)
     gap = msp_info["msp_rs_per_qtl"] - sell_at["modal_price"] if msp_info.get("has_msp") else 0
 
     return {
@@ -215,6 +219,11 @@ def outlook_at(con, slots, sell_at: dict, today: date, rule: dict, action: str =
     return action, outlook
 
 
+def this_week(today: date) -> list[str]:
+    """The days to sell when selling now: today through the coming Sunday."""
+    return [(today + timedelta(days=i)).isoformat() for i in range(7 - today.weekday())]
+
+
 def calendar(con, slots, sell_at: dict, today: date, action: str, hold_days: int, hist=None) -> dict | None:
     """Cells for the outlook calendar: actual prices for the past week, likely prices for the next 14 days
     (P10/P50/P90 applied to the latest price), and the days to sell on (none on the grid when the advised sale
@@ -235,14 +244,14 @@ def calendar(con, slots, sell_at: dict, today: date, action: str, hold_days: int
     for r in past:
         recent.setdefault(r["date"], []).append(r["modal_price"])
     if action in ("hold", "store"):
-        window = [today + timedelta(days=hold_days)] if hold_days <= forecast.HORIZON else []
-    else:  # sell this week: today through the coming Sunday
-        window = [today + timedelta(days=i) for i in range(0, 7 - today.weekday())]
+        window = [(today + timedelta(days=hold_days)).isoformat()] if hold_days <= forecast.HORIZON else []
+    else:
+        window = this_week(today)
     return {
         "market": sell_at["market"], "anchor_price": anchor, "anchor_date": sell_at["date"],
         "recent": [{"date": d, "price": round(median(v))} for d, v in sorted(recent.items())],
         "days": [{"date": (today + timedelta(days=s["h"])).isoformat(), "p10": round(anchor * math.exp(s["q10"])),
                   "p50": round(anchor * math.exp(s["q50"])), "p90": round(anchor * math.exp(s["q90"])),
                   "samples": s["n"]} for s in steps],
-        "sell_window": [d.isoformat() for d in window],
+        "sell_window": window,
     }

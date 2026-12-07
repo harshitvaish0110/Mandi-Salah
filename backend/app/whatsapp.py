@@ -153,11 +153,13 @@ def _reply(con, msg: dict, advise, sms: bool) -> tuple[str, Slots, dict | None, 
         text = msg["text"]["body"].strip()
         new = parse.parse_query(text)
         heard = any(getattr(new, k) is not None for k in FIELDS) or new.intent != "advice"
-        words = set(text.lower().replace(",", " ").split())
+        words = set(text.lower().translate({ord(c): " " for c in ",.!?।"}).split())   # "namaste!" is a greeting
         if not _missing(slots, origin) and not words & GREETINGS and (out := _about_answer(slots, origin, new, text, advise)):
             _save(con, who, slots, origin)
             return out[0], slots, origin, out[1]
-        if (not heard and slots.crop and slots.quantity is not None and not origin
+        # an MSP-only answer with no place asks for the district, so a bare village answers that too
+        asked = slots.quantity is not None or (slots.intent == "msp" and not (slots.village or slots.district))
+        if (not heard and slots.crop and asked and not origin
                 and not words & GREETINGS and len(words) <= 4):
             new.village, heard = text[:80], True       # answering "which village?" with a name the parser lacks
         if new.village or new.district:

@@ -121,6 +121,18 @@ def test_msp_questions_get_the_district_window_the_nearest_centre_and_a_map_pin(
     assert body.startswith(t["action_sell_msp"].split("{")[0]) and len(bot.pins) == 2
 
 
+def test_a_bare_village_answers_the_msp_question_for_its_district(bot, con, monkeypatch):  # noqa: F811
+    from test_msp import paddy
+    from app.engine import msp
+    monkeypatch.setattr(msp, "_centres", lambda: {"paddy": []})
+    paddy(con, 2100, 2150)
+    con.execute("INSERT INTO places VALUES (?, ?, ?, 'village', '')", ("Bhitauli Khurd, Uttar Pradesh", NEAR["lat"],
+                                                                         NEAR["lon"])).connection.commit()
+    post(bot, 1, text="धान का MSP क्या है")              # no place: it asks for the district
+    post(bot, 2, text="Bhitauli Khurd")                   # a village the parser doesn't know, in Lucknow
+    assert "28 फ़रवरी 2027 तक चालू" in bot.tg[-1][1]
+
+
 def test_a_pin_only_where_the_answer_sends_the_farmer_and_the_spot_is_known():
     from app import whatsapp
     far = {"market": "Far APMC", "district": "Barabanki", "lat": 26.93, "lon": 81.2, "geocode_source": "nominatim:town"}

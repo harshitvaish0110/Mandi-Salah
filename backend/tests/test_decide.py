@@ -177,6 +177,9 @@ def test_a_link_outlives_a_restart_by_carrying_its_question(con, roads, monkeypa
     for bad in ("xyz", main.ask_code(main.Slots(crop="potato"), None, "hi"), "W10"):  # junk, no load/place, wrong shape
         assert api.get(f"/api/answer/abcdef123456?q={bad}").status_code == 404
     assert api.get(f"/api/answer/not-an-id?q={r['q']}").status_code == 404      # only our own id shape is rebuilt
+    db.connect().execute("INSERT INTO advice_log VALUES ('0123456789ab', '', 'mandi_page', NULL, '{}', ?, 'rules')",
+                         ('{"facts": {}}',)).connection.commit()                # a mandi page's row: no answer in it
+    assert api.get("/api/answer/0123456789ab").status_code == 404
 
 
 def test_an_unsure_dialect_gets_hindi_and_is_told_so(con, roads, monkeypatch, tmp_path):

@@ -67,6 +67,9 @@ def test_llm_rephrase_cannot_add_or_drop_numbers():
 def test_part_texts_lead_with_the_action_sentence():
     r = compose.render(FACTS, "awadhi")
     assert r["part_texts"][0].startswith("बाराबंकी मंडी मा") and " ".join(r["part_texts"]) == r["text"]
+    # a reworded answer still has its parts in the checked wording: the page's lead and the SMS cut need them
+    llm = compose.render(FACTS, "awadhi", rephrase=lambda raw, lang: "सुनौ, " + raw)
+    assert llm["rephrased_by_llm"] and llm["text"].startswith("सुनौ, ") and llm["part_texts"] == r["part_texts"]
 
 
 def test_every_mandi_has_a_hindi_name_and_the_teams_names_win():

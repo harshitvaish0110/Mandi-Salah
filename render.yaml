@@ -21,10 +21,20 @@ services:
         sync: false
       - key: LLM_API_KEY
         sync: false
+      # set in the dashboard, not here: a value in this file is written back on every Blueprint sync, and the daily
+      # collector's push syncs, so a switch of provider made in the dashboard would be undone that evening.
+      # Groq today: https://api.groq.com/openai/v1 and openai/gpt-oss-120b (Gemini refuses Render's Singapore servers)
       - key: LLM_BASE_URL
-        value: https://api.groq.com/openai/v1   # Gemini refuses Render's Singapore servers
+        sync: false
       - key: LLM_MODEL
-        value: openai/gpt-oss-120b
+        sync: false
+      - key: LLM_FALLBACK_MODEL
+        sync: false
+      # voice notes stay on Groq's Whisper when the LLM moves to a provider without it (OpenAI)
+      - key: STT_API_KEY
+        sync: false
+      - key: STT_BASE_URL
+        sync: false
       - key: WA_PHONE_NUMBER_ID
         sync: false
       - key: WA_ACCESS_TOKEN

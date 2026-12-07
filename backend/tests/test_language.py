@@ -228,3 +228,28 @@ def test_the_rules_read_every_question_of_the_language_check():
     q = yaml.safe_load((settings.data_dir / "eval" / "questions.yaml").read_text(encoding="utf-8"))
     out = eval_language.run(q, with_llm=False)["by_language"]
     assert {lang: v["rules"]["all"] for lang, v in out.items()} == {lang: len(items) for lang, items in q.items()}
+
+
+def test_voice_notes_can_use_their_own_key_and_address(monkeypatch):
+    """The LLM can move to a provider without Whisper (OpenAI) while voice notes stay on Groq."""
+    from app.config import settings
+    from app.language import stt
+    seen = {}
+
+    class Reply:
+        status_code, text = 200, ""
+        json = staticmethod(lambda: {"text": "चालीस कुंटल धान"})
+
+    def fake(c, method, url, headers, **kw):
+        seen.update(url=url, auth=headers["Authorization"])
+        return Reply()
+    monkeypatch.setattr(stt, "request_with_retry", fake)
+    monkeypatch.setattr(settings, "llm_api_key", "llm-key")
+    monkeypatch.setattr(settings, "llm_base_url", "https://api.openai.com/v1")
+    monkeypatch.setattr(settings, "stt_api_key", "")
+    monkeypatch.setattr(settings, "stt_base_url", "")
+    assert stt.transcribe(b"ogg") == "चालीस कुंटल धान" and seen["url"].startswith("https://api.openai.com/v1/")
+    monkeypatch.setattr(settings, "stt_api_key", "stt-key")
+    monkeypatch.setattr(settings, "stt_base_url", "https://api.groq.com/openai/v1/")
+    stt.transcribe(b"ogg")
+    assert seen == {"url": "https://api.groq.com/openai/v1/audio/transcriptions", "auth": "Bearer stt-key"}

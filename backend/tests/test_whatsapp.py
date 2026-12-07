@@ -67,7 +67,7 @@ def test_a_farmer_answers_in_pieces_and_gets_the_answer_in_their_dialect(api):
 
     post(api, text(2, "Hamre paas 40 kuntal aloo hai"))                # Awadhi; crop and quantity, no place
     assert api.sent[-1][1] == t["awadhi"]["wa_need_location"]
-    post(api, text(3, "namaste"))                                       # a greeting isn't taken for a village
+    post(api, text(3, "Namaste!"))                                      # a greeting isn't taken for a village
     assert api.sent[-1][1] == t["awadhi"]["wa_welcome"]
 
     post(api, {"from": PHONE, "id": "wamid.4", "type": "location",
