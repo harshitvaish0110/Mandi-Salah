@@ -9,10 +9,11 @@ import json
 import logging
 
 import httpx
+import psycopg
 from collections import deque
 from datetime import datetime, timedelta, timezone
 
-from . import complaint, crops as catalogue, db
+from . import alerts, complaint, crops as catalogue, db
 from .collectors.http import make_client, redact, request_with_retry
 from .config import settings
 from .language import compose, followup, parse, rules_parser
@@ -161,9 +162,10 @@ def _reply(con, msg: dict, advise, sms: bool) -> tuple[str, Slots, dict | None, 
         text = msg["text"]["body"].strip()
         if rules_parser._has(text.lower(), COMPLAINT_WORDS):   # a complaint: who handles it, never advice
             from .engine.decide import today_ist
-            channel = "sms" if sms else "telegram" if msg["from"].startswith("tg:") else "whatsapp"
             lang = "en" if rules_parser.detect_language(text) == "en" else "hi"
-            return complaint.text(complaint.answer(text, lang, channel, today_ist())), slots, origin, None
+            return complaint.text(complaint.answer(text, lang, _channel(msg, sms), today_ist())), slots, origin, None
+        if want := alerts.wants(text):                         # ALERT / STOP: price alerts (alerts.py)
+            return _alert(msg, slots, origin, want, sms, advise), slots, origin, None
         new = parse.parse_query(text)
         heard = any(getattr(new, k) is not None for k in FIELDS) or new.intent != "advice"
         words = set(text.lower().translate({ord(c): " " for c in ",.!?।"}).split())   # "namaste!" is a greeting
@@ -198,8 +200,36 @@ def _reply(con, msg: dict, advise, sms: bool) -> tuple[str, Slots, dict | None, 
     elif slots.also:                                   # the other crops of the question, each answered in turn
         body += also_text(also_answers(slots, origin, lambda one: advise(one, origin, None)), slots.language, sms)
         slots = slots.model_copy(update={"also": []})  # answered: a follow-up ("60 quintal ho to?") is about this crop
+    if slots.quantity is not None and alerts.offered(_channel(msg, sms), facts):
+        body += "\n\n" + compose.templates()[record["answer"]["lang"]]["alert_hint"]
     _save(con, who, slots, origin)
     return body, slots, origin, record
+
+
+def _channel(msg: dict, sms: bool) -> str:
+    return "sms" if sms else "telegram" if msg["from"].startswith("tg:") else "whatsapp"
+
+
+def _alert(msg: dict, slots: Slots, origin: dict | None, want: str, sms: bool, advise) -> str:
+    """ALERT after an answer saves its question for the evening price checks; STOP deletes every alert of this chat
+    or phone. The question is worked out again for today's take-home, the alert's starting point."""
+    say, channel = compose.templates()[slots.language], _channel(msg, sms)
+    if channel not in alerts.CHANNELS:
+        return say["alert_not_here"]
+    if not alerts.enabled():
+        return say["alert_unavailable"]
+    try:
+        if want == "off":
+            alerts.stop(msg["from"])
+            return say["alert_off"]
+        if slots.quantity is None or _missing(slots, origin):
+            return say["alert_need_question"]
+        from .engine.decide import today_ist
+        facts = advise(slots, origin, None, "alert")[1]["facts"]   # "alert": not counted as a farmer's question
+        return alerts.subscribe(channel, msg["from"], slots, origin, facts, today_ist())
+    except psycopg.Error as e:
+        note(f"alert not saved: {type(e).__name__}", True, channel)
+        return say["alert_unavailable"]
 
 
 def also_answers(slots: Slots, origin: dict | None, advise) -> list[tuple]:

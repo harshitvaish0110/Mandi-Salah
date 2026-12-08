@@ -17,8 +17,8 @@ from .numbers import format_inr, hindi_words
 
 LANGS = ("hi", "awadhi", "bhojpuri", "en")
 MONEY = {"gain_per_qtl", "gain_total", "p10", "p90", "hold_cost", "msp", "msp_gap", "allowance", "mandi_price",
-         "centre_gain_per_qtl", "centre_gain_total", "mandi_over"}
-COUNTS = {"hold_days", "hold_wins", "out_of", "window_days", "moisture_max", "pay_hours", "centre_km"}
+         "centre_gain_per_qtl", "centre_gain_total", "mandi_over", "take_home", "rise", "min_rise"}
+COUNTS = {"hold_days", "hold_wins", "out_of", "window_days", "moisture_max", "pay_hours", "centre_km", "alert_days"}
 PHONE = {"helpline"}                 # read out digit by digit
 WEB = {"portal"}                     # a site's name; spoken from names.portals_voice
 NO_ANSWER = ("no_price", "no_location", "msp_only")   # actions with no mandi to recommend

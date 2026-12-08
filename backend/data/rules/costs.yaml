@@ -70,3 +70,13 @@ holding:
   interest_pct_per_month: 1.0   # cost of waiting for the money
   assumption: true
   source: "placeholder"
+
+# price alerts by Telegram and SMS (alerts.py): when the advice on a farmer's saved question is worth a message
+alerts:
+  min_rise_rs_per_qtl: 50     # take-home up this much since sign-up or the last alert (as a centre sale must win by)
+  cooldown_days: 3            # at most one alert for a crop in this many days
+  lasts_days: 30              # an alert ends by itself after this; the farmer can send ALERT again
+  max_crops: 3                # per chat or phone; a new crop replaces the oldest
+  max_sms_per_run: 40         # the gateway SIM's daily SMS allowance, with room left for replies
+  assumption: true
+  source: "placeholder rule (9 Dec 2026); tune with farmers' feedback"

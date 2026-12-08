@@ -1000,6 +1000,21 @@ cd ..\frontend && npm run dev           # http://localhost:5173 (proxies /api to
     - a Mandi Parishad line (no number could be checked);
     - `below_msp` as a complaint (selling below MSP at a mandi breaks no rule).
   - Checked at 360 and 390 px in both languages, slip to complaint through the real slip page. 241 backend tests.
+- [x] (9 Dec) **Price alerts on Telegram and SMS** (`alerts.py`; user asked). After an answer the farmer sends
+  ALERT (अलर्ट); STOP deletes everything kept. Each new snapshot redeploys Render, and a minute after start the
+  service works out every saved question again, once per price day (`alert_runs` in Postgres). A message goes out only
+  when the advice turned from wait or store to sell, or the take-home rose ≥ Rs 50/qtl since sign-up or the last
+  alert (`costs.yaml alerts`, an assumption); never on a price flagged as a slip, at most once a crop in 3 days, 40 SMS
+  a run. It is the headline (code-filled template, four languages) plus the full answer and link; Telegram also gets
+  the voice note. WhatsApp answers point to Telegram and SMS (Meta needs an approved template to message first).
+  - Kept only while on: the chat id or number **encrypted** (Fernet, key derived from `WA_APP_SECRET`, which is not
+    in the database), a keyed code to find it, the question (a pin rounded to ~100 m), 30 days at most. `/privacy`
+    says so. Checked against Neon with a fake chat (sign-up, a forced check that sent once and moved the baseline, a
+    second check that sent nothing, STOP) and cleaned up. `python -m app.alerts run --dry-run` shows what would go.
+  - Awadhi and Bhojpuri alert wording is not native-checked. `/api/health` shows `alerts`.
+  - Found on the way: test runs wrote question counts into the real Neon database (189 rows dated the tests' 2 Dec).
+    `tests/conftest.py` now blanks `DATABASE_URL` for every test.
+  - 246 tests.
 - [ ] Next steps:
   - IVR history (5 Dec; all fixed and verified by real calls on 6 Dec, see the IVR item): the three `TWILIO_*` keys are on Render (set through the user's Chrome), and Render accepts a
     Twilio-signed step (200, the language menu). Twilio's 2026 trial refuses `Method` on the Calls API (400 "limited

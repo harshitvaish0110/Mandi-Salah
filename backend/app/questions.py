@@ -12,7 +12,7 @@ from . import brief, crops, pg
 from .language import compose, llm, meaning
 
 MIN_LEAD = 3            # "most were about paddy (1)" says nothing: name a leader only from a few questions up
-SKIP = {"rebuilt"}      # a reopened answer link, worked out again, is not a new question
+SKIP = {"rebuilt", "alert"}   # a reopened answer link or an alert's evening check, worked out again, is not a new question
 log = logging.getLogger(__name__)
 _cache: dict = {}
 

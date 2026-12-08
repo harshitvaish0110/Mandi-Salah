@@ -9,6 +9,8 @@ import json
 import logging
 import os
 import re
+import threading
+import time
 import uuid
 from contextlib import asynccontextmanager
 from datetime import date, timedelta
@@ -19,7 +21,7 @@ from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, PlainTextResponse, Response
 from pydantic import BaseModel, Field, ValidationError
 
-from . import account, brief, complaint, crops, dash_ask, dashboard, db, ivr, notice, pg, questions, schemes, slip, sms, telegram, whatsapp
+from . import account, alerts, brief, complaint, crops, dash_ask, dashboard, db, ivr, notice, pg, questions, schemes, slip, sms, telegram, whatsapp
 from .market_plan import router as market_plan_router
 from .scheme_discovery import router as scheme_discovery_router
 from .crop_updates import router as crop_updates_router
@@ -57,6 +59,8 @@ async def lifespan(_app):
     if settings.telegram_bot_token and os.environ.get("RENDER_EXTERNAL_URL"):
         await anyio.to_thread.run_sync(telegram.set_webhook, os.environ["RENDER_EXTERNAL_URL"])
     awake = asyncio.create_task(keep_awake(os.environ["RENDER_EXTERNAL_URL"])) if os.environ.get("RENDER_EXTERNAL_URL") else None
+    if alerts.enabled() and os.environ.get("RENDER_EXTERNAL_URL"):   # Render only: a laptop run sends nothing
+        threading.Thread(target=alert_check, daemon=True).start()
     yield
     if awake:
         awake.cancel()
@@ -96,7 +100,7 @@ async def health():                                     # async: answers even wh
     latest = db.connect().execute("SELECT max(date) FROM prices WHERE source = 'datagov'").fetchone()[0]
     return {"ok": True, "latest_price_date": latest, "llm": llm.model_name() if llm.client() else "rules",
             "llm_error": llm.last_error, "stt_error": stt.last_error, "vision_error": slip.last_error,
-            "voice_replies": settings.voice_replies, "tts_error": tts.last_error}
+            "voice_replies": settings.voice_replies, "tts_error": tts.last_error, "alerts": alerts.enabled()}
 
 
 @app.post("/api/ask")
@@ -266,8 +270,8 @@ def wa_reply(m: dict, channel: str = "whatsapp") -> None:
             if (audio := fetch(m["audio"]["id"])) and (heard := stt.transcribe(audio)):
                 m = {**m, "type": "text", "text": {"body": heard}, "heard": heard}
         logged_as = f"{channel}_voice" if heard else channel
-        body, pin, spoken = whatsapp.reply_with_pin(con, m, lambda s, o, q: advise(con, s, o, channel=logged_as, query=q),
-                                            sms=channel == "sms")
+        body, pin, spoken = whatsapp.reply_with_pin(
+            con, m, lambda s, o, q, as_=None: advise(con, s, o, channel=as_ or logged_as, query=q), sms=channel == "sms")
     except Exception as e:
         log.exception("%s reply failed", channel)
         whatsapp.note(f"reply failed: {type(e).__name__}", True, channel)
@@ -276,16 +280,50 @@ def wa_reply(m: dict, channel: str = "whatsapp") -> None:
     if pin and channel != "sms":                       # the centre or mandi to go to, as a map pin (SMS: text only)
         (telegram.send_venue if channel == "telegram" else whatsapp.send_location)(m["from"], pin)
     if spoken and channel != "sms":                    # the answer again as a voice note, after the text
-        if not settings.voice_replies:
-            whatsapp.note("voice note skipped: VOICE_REPLIES is off", channel=channel)
-        elif not (mp3 := tts.synthesize(*spoken)):
-            whatsapp.note(f"voice note not made: {tts.last_error}", True, channel)
-        else:
-            try:
-                ogg = tts.as_ogg(mp3)                  # the voice-note format, when ffmpeg is there (the Docker image)
-                (telegram.send_voice if channel == "telegram" else whatsapp.send_voice)(m["from"], ogg or mp3, bool(ogg))
-            except Exception as e:                     # the text is out already; only the voice note is lost
-                whatsapp.note(f"voice note failed: {type(e).__name__}", True, channel)
+        send_voice_note(channel, m["from"], spoken)
+
+
+def send_voice_note(channel: str, to: str, spoken: tuple[str, str]) -> None:
+    """spoken: (voice_text, language), sent as a voice note on WhatsApp or Telegram after its text."""
+    if not settings.voice_replies:
+        whatsapp.note("voice note skipped: VOICE_REPLIES is off", channel=channel)
+    elif not (mp3 := tts.synthesize(*spoken)):
+        whatsapp.note(f"voice note not made: {tts.last_error}", True, channel)
+    else:
+        try:
+            ogg = tts.as_ogg(mp3)                      # the voice-note format, when ffmpeg is there (the Docker image)
+            (telegram.send_voice if channel == "telegram" else whatsapp.send_voice)(to, ogg or mp3, bool(ogg))
+        except Exception as e:                         # the text is out already; only the voice note is lost
+            whatsapp.note(f"voice note failed: {type(e).__name__}", True, channel)
+
+
+def alert_send(channel: str, to: str, body: str, spoken: tuple[str, str]) -> None:
+    """One price alert: by SMS, or on Telegram as text and then a voice note."""
+    if channel == "sms":
+        sms.send_sms(to, body)
+    else:
+        telegram.send_text(to, body)
+        send_voice_note(channel, to, spoken)
+
+
+def alert_check(wait: float = 60, force: bool = False, dry: bool = False) -> dict:
+    """The evening price alerts (alerts.py), once per price day: each new snapshot redeploys the service, so this runs
+    in the background a minute after start (Postgres records the day, so other restarts skip it)."""
+    time.sleep(wait)
+    try:
+        con = db.connect()
+        latest = con.execute("SELECT max(date) FROM prices WHERE source = 'datagov'").fetchone()[0]
+        if not latest:
+            return {"skipped": "no prices"}
+        stats = alerts.run(lambda s, o: advise(con, s, o, channel="alert", query=None), alert_send, today_ist(),
+                           date.fromisoformat(latest), force=force, dry=dry)
+        said = stats.get("skipped") or f"checked {stats['checked']}, sent {stats['sent']}, failed {stats['failed']}"
+        whatsapp.note(f"price alerts: {said}", bool(stats.get("failed")), "alerts")
+        return stats
+    except Exception as e:
+        log.exception("price alerts failed")
+        whatsapp.note(f"price alerts failed: {type(e).__name__}", True, "alerts")
+        return {"failed": type(e).__name__}
 
 
 # Render's free plan keeps no disk: every redeploy (each evening's prices) and every wake-up from sleep starts from

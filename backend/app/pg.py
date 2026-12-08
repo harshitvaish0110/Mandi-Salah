@@ -40,6 +40,28 @@ CREATE TABLE IF NOT EXISTS slip_reports (       -- charges on a sale slip the fa
     rate_gap_rs REAL,                           -- the mandi's reported modal price minus the slip's rate
     flags TEXT[] NOT NULL                       -- checks that went against the farmer
 );
+CREATE TABLE IF NOT EXISTS alerts (             -- price alerts a farmer asked for (alerts.py); deleted on STOP or expiry
+    id BIGSERIAL PRIMARY KEY,
+    who TEXT NOT NULL,                          -- keyed code of the chat id or number (whatsapp._who), to find it
+    channel TEXT NOT NULL,                      -- telegram | sms
+    addr BYTEA NOT NULL,                        -- the chat id or number, encrypted; the key is not in this database
+    crop TEXT NOT NULL,
+    question JSONB NOT NULL,                    -- the question's details and place (a pin rounded to ~100 m)
+    lang TEXT NOT NULL,
+    base_rs REAL NOT NULL,                      -- take-home a quintal at sign-up or at the last alert
+    seen_action TEXT NOT NULL,                  -- the advice at the last evening's check
+    seen_date DATE NOT NULL,                    -- the price day of that check
+    created TIMESTAMPTZ NOT NULL DEFAULT now(),
+    expires DATE NOT NULL,
+    last_sent DATE,
+    UNIQUE (who, crop)
+);
+CREATE TABLE IF NOT EXISTS alert_runs (         -- one evening check per price day, however often the service restarts
+    price_date DATE PRIMARY KEY,
+    ran TIMESTAMPTZ NOT NULL DEFAULT now(),
+    checked INTEGER,
+    sent INTEGER
+);
 """
 _ready = False
 
