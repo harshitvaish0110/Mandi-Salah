@@ -32,6 +32,7 @@ contacts:
   nch:
     name: {en: "National Consumer Helpline (toll-free)", hi: "राष्ट्रीय उपभोक्ता हेल्पलाइन (टोल-फ़्री)"}
     phone: "1915"
+    hours: {en: "8 am to 8 pm", hi: "सुबह 8 से रात 8 बजे तक"}
     source: "consumerhelpline.gov.in, contact page: 1915 or 1800-11-4000, 8 am to 8 pm"
     url: https://consumerhelpline.gov.in/public/contact
     date: 2026-12-08
@@ -64,6 +65,9 @@ problems:
     route: {centre: [fcs, dfmo, cm], mandi: [mandi_samiti, cm], unknown: [fcs, mandi_samiti, cm]}
     keep: {en: "the purchase receipt or sale slip, the date of sale and the amount due",
            hi: "ख़रीद की रसीद या बिक्री पर्ची, बिक्री की तारीख़ और बकाया रक़म"}
+    # what the ready-made application asks for (Complaint.tsx builds it; no LLM writes it)
+    ask: {en: "Please have the payment due for this sale paid into my bank account.",
+          hi: "कृपया इस बिक्री का बकाया भुगतान मेरे बैंक खाते में दिलवाने की कृपा करें।"}
   short_weighing:
     label: {en: "Weighed short", hi: "कम तौल"}
     words: [kam tol, kam taul, tol kam, taul kam, ghattauli, ghatauli, kanta, kaanta, weight kam, vajan kam, wajan kam,
@@ -72,6 +76,27 @@ problems:
             unknown: [legal_metrology, nch, cm]}
     keep: {en: "the weighing slip, the weight you expected (from another scale) and the date",
            hi: "तौल पर्ची, जितना वज़न होना चाहिए था (दूसरे कांटे से) और तारीख़"}
+    ask: {en: "Please have the scale checked and the short weight made good.",
+          hi: "कृपया कांटे की जाँच कराकर कम तौल की भरपाई दिलवाने की कृपा करें।"}
+  # before centre_closed: "nami zyada batakar mana kar diya" is a quality rejection (a tie goes to the earlier problem)
+  quality_cut:
+    label: {en: "Crop rejected or cut for moisture or quality", hi: "नमी या गुणवत्ता के नाम पर फ़सल लौटाई या काटी"}
+    words: [nami, nami zyada, nami jyada, moisture, quality, kharab bataya, dana kharab, reject, rejected, rijekt,
+            नमी, नमी ज़्यादा, नमी ज्यादा, गुणवत्ता, क्वालिटी, ख़राब बताया, खराब बताया, दाना ख़राब, दाना खराब, रिजेक्ट, नमी बताकर]
+    route: {centre: [fcs, dfmo, cm], mandi: [mandi_samiti, cm], unknown: [fcs, dfmo, cm]}
+    keep: {en: "the centre's name, the date, the moisture or quality reading they gave, and a sample of the crop",
+           hi: "केंद्र का नाम, तारीख़, उन्होंने जो नमी या गुणवत्ता बताई, और फ़सल का नमूना"}
+    ask: {en: "Please have my crop's quality checked again against the official limits, and bought if it meets them.",
+          hi: "कृपया सरकारी मानकों के अनुसार मेरी फ़सल की दोबारा जाँच कराएँ, और मानक पर खरी उतरने पर ख़रीद कराने की कृपा करें।"}
+  token_issue:
+    label: {en: "Registration, token or Farmer ID problem", hi: "पंजीकरण, टोकन या फ़ार्मर आईडी की समस्या"}
+    words: [token, tokan, panjikaran, registration, register, farmer id, satyapan, verification, e-pop, biometric, angutha,
+            टोकन, पंजीकरण, रजिस्ट्रेशन, फार्मर आईडी, फ़ार्मर आईडी, सत्यापन, बायोमेट्रिक, अंगूठा]
+    route: {centre: [fcs, dfmo, cm], mandi: [fcs, dfmo, cm], unknown: [fcs, dfmo, cm]}
+    keep: {en: "your registration number or Farmer ID, Aadhaar, the mobile number linked to it, and your khatauni",
+           hi: "पंजीकरण नंबर या फ़ार्मर आईडी, आधार, उससे जुड़ा मोबाइल नंबर और खतौनी"}
+    ask: {en: "Please have my registration or token problem resolved so that I can sell at the purchase centre.",
+          hi: "कृपया मेरे पंजीकरण या टोकन की समस्या दूर कराएँ, ताकि मैं क्रय केंद्र पर फ़सल बेच सकूँ।"}
   centre_closed:
     label: {en: "Purchase centre closed or refused to buy", hi: "क्रय केंद्र बंद या ख़रीद से मना"}
     words: [band tha, band hai, band mila, mana kar, mana kiya, nahi kharida, nahi khareeda, wapas bhej, lauta diya,
@@ -79,6 +104,8 @@ problems:
     route: {centre: [fcs, dfmo, cm], mandi: [fcs, dfmo, cm], unknown: [fcs, dfmo, cm]}
     keep: {en: "the centre's name, the date and time, and your registration or token number",
            hi: "केंद्र का नाम, तारीख़ और समय, और आपका पंजीकरण या टोकन नंबर"}
+    ask: {en: "Please have the centre open for buying and my crop bought at MSP.",
+          hi: "कृपया केंद्र पर ख़रीद शुरू कराएँ और मेरी फ़सल MSP पर ख़रीदवाने की कृपा करें।"}
   mandi_fee:
     label: {en: "Extra fee, deduction or bribe", hi: "ज़्यादा शुल्क, कटौती या घूस"}
     words: [shulk, fees, fee, katauti, kaat liya, commission, palledari, hammali, ghoos, rishwat, extra paisa,
@@ -86,8 +113,11 @@ problems:
     route: {centre: [fcs, dfmo, cm], mandi: [mandi_samiti, cm], unknown: [mandi_samiti, fcs, cm]}
     keep: {en: "the sale slip showing the deduction, the date and who took it",
            hi: "कटौती दिखाती बिक्री पर्ची, तारीख़ और किसने लिया"}
+    ask: {en: "Please look into the extra deduction and have it returned to me.",
+          hi: "कृपया ज़्यादा काटे गए पैसे की जाँच कराकर उसे वापस दिलवाने की कृपा करें।"}
   other:
     label: {en: "Another problem", hi: "कोई और समस्या"}
     words: []
     route: {centre: [fcs, cm], mandi: [mandi_samiti, cm], unknown: [cm]}
     keep: {en: "the date, the place and what happened", hi: "तारीख़, जगह और क्या हुआ"}
+    ask: {en: "Please look into this and resolve it.", hi: "कृपया इसकी जाँच कर समाधान कराने की कृपा करें।"}

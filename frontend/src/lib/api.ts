@@ -417,9 +417,16 @@ export interface LanguageEval {
 export const getEvidence = () => call<Evidence>('/api/evidence')
 
 /** a complaint: the AI (or keyword rules) picks the problem and where; the offices and numbers come from a sourced list */
-export interface ComplaintContact { id: string; name: string; phone: string | null; url: string | null; source: string; source_url: string | null; date: string; assumption: boolean }
+export interface ComplaintContact { id: string; name: string; phone: string | null; url: string | null; source: string; source_url: string | null; date: string; assumption: boolean
+  template?: string        // the name with {district}, so a district picked on the page fills it in
+  hours?: string | null }  // only hours a source states
+/** the rule that settles the argument (official moisture limits; the Farmer ID rule and the registration link) */
+export interface ComplaintNote { text: string; source: string; source_url?: string | null; link?: string; link_label?: string }
 export interface ComplaintReply { problem: string; label: string; place: 'centre' | 'mandi' | 'unknown'; where: string; district: string | null; district_label: string | null
-  contacts: ComplaintContact[]; keep: string; by: string; lang: string; counted: boolean }
+  contacts: ComplaintContact[]; keep: string; ask?: string; note?: ComplaintNote | null; by: string; lang: string; counted: boolean }
+/** a checked sale slip handed over from /slip, in the browser only: its figures and the checks that failed */
+/** a checked slip handed from /slip to /complaint, in the browser only: its figures and the checks that led to the complaint */
+export interface ComplaintSlip { fields: SlipFields; failed: SlipCheck[] }
 /** picked by code from a failed slip check: no words are sent */
 export interface ComplaintPick { problem: string; place: 'centre' | 'mandi' | 'unknown'; district: string | null; because: string[] }
 export const sendComplaint = (text: string, lang: string, pick?: ComplaintPick) =>

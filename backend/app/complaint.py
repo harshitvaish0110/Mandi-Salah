@@ -13,7 +13,8 @@ from pathlib import Path
 import psycopg
 import yaml
 
-from . import brief, pg
+from . import brief, crops, pg
+from .engine import rules
 from .language import llm, rules_parser
 from .language.rules_parser import _has
 
@@ -31,7 +32,10 @@ SYSTEM = """A farmer in Uttar Pradesh describes a problem with selling a crop, i
 English. Pick the problem:
 - late_payment: money for a sale not paid, or paid late
 - short_weighing: the crop was weighed short, or the scale was wrong
-- centre_closed: a government purchase centre was closed, refused to buy, or sent the farmer back
+- quality_cut: the crop was rejected, sent back or paid less because of moisture (nami) or quality
+- token_issue: a problem with registration, the token, the Farmer ID or the thumbprint (e-POP) check
+- centre_closed: a government purchase centre was closed, refused to buy, or sent the farmer back (for no quality or \
+registration reason)
 - mandi_fee: an extra fee, deduction, commission or bribe was taken
 - other: any other problem
 and where it happened: centre (a government purchase centre, kray kendra, MSP buying), mandi (a mandi, an arhtiya \
@@ -61,7 +65,8 @@ def understand(text: str) -> dict:
     got, by = pick_llm(text), llm.model_name()
     if got is None:
         got, by = pick_rules(text), "rules"
-    return {"problem": got[0], "place": got[1], "district": rules_parser.parse(text).district, "by": by}
+    said = rules_parser.parse(text)
+    return {"problem": got[0], "place": got[1], "district": said.district, "crop": said.crop, "by": by}
 
 
 def given(problem: str, place: str, district: str | None) -> dict | None:
@@ -70,7 +75,7 @@ def given(problem: str, place: str, district: str | None) -> dict | None:
     if problem not in data()["problems"] or place not in PLACES:
         return None
     return {"problem": problem, "place": place, "district": rules_parser.parse(district).district if district else None,
-            "by": "slip"}
+            "crop": None, "by": "slip"}
 
 
 def reply(u: dict, lang: str) -> dict:
@@ -83,9 +88,39 @@ def reply(u: dict, lang: str) -> dict:
         c = d["contacts"][cid]
         contacts.append({"id": cid, "name": c["name"][lang].replace("{district}", district), "phone": c.get("phone"),
                          "url": c.get("url"), "source": c["source"], "source_url": c.get("source_url", c.get("url")),
-                         "date": str(c["date"]), "assumption": c["assumption"]})
+                         "date": str(c["date"]), "assumption": c["assumption"],
+                         "template": c["name"][lang],   # with {district}: the page fills in a district picked there
+                         "hours": (c.get("hours") or {}).get(lang)})
     return {"problem": u["problem"], "label": p["label"][lang], "place": u["place"], "where": d["places"][u["place"]][lang],
-            "district": u["district"], "district_label": district if u["district"] else None, "contacts": contacts, "keep": p["keep"][lang], "by": u["by"], "lang": lang}
+            "district": u["district"], "district_label": district if u["district"] else None, "contacts": contacts,
+            "keep": p["keep"][lang], "ask": p["ask"][lang], "note": note(u, lang), "by": u["by"], "lang": lang}
+
+
+def note(u: dict, lang: str) -> dict | None:
+    """The rule that settles the argument, from data/rules/msp.yaml with its source: the official moisture limits for a
+    quality rejection (the crop's own when the farmer named one), the Farmer ID rule and registration link for a
+    registration or token problem."""
+    msp = rules.load("msp")
+    if u["problem"] == "token_issue":
+        c = msp["up_centres"]
+        return {"text": c["farmer_id"][lang], "source": c["source"], "source_url": c["source_url"],
+                "link": c["register_url"], "link_label": "Register (eproc)" if lang == "en" else "पंजीकरण (eproc)"}
+    if u["problem"] != "quality_cut":
+        return None
+    limits = {k: c["quality"] for k, c in msp["crops"].items() if (c.get("quality") or {}).get("moisture_max_pct")}
+    if u.get("crop") in limits:
+        q = limits[u["crop"]]
+        more = (q.get("more") or {}).get(lang)
+        head = (f"The official limit for {crops.name(u['crop'], 'en').lower()}: moisture up to {q['moisture_max_pct']}%" if lang == "en"
+                else f"{crops.name(u['crop'], 'hi')} के लिए सरकारी सीमा: नमी {q['moisture_max_pct']}% तक")
+        end = "." if lang == "en" else "।"
+        return {"text": head + (f"; {more}{end}" if more else end), "source": q["source"], "source_url": q.get("source_url")}
+    if not limits:
+        return None
+    each = ", ".join(f"{crops.name(k, 'en' if lang == 'en' else 'hi')} {q['moisture_max_pct']}%" for k, q in limits.items())
+    return {"text": (f"Official moisture limits: {each}." if lang == "en" else f"नमी की सरकारी सीमा: {each}।"),
+            "source": "; ".join(dict.fromkeys(q["source"] for q in limits.values())),
+            "source_url": next(iter(limits.values())).get("source_url")}
 
 
 def text(r: dict) -> str:
@@ -96,6 +131,8 @@ def text(r: dict) -> str:
     lines += [f"{i}. {c['name']}" + (f": {c['phone']}" if c["phone"] else "") + (f" ({c['url']})" if c["id"] == "cm" else "")
               for i, c in enumerate(r["contacts"], 1)]
     lines.append(("Keep ready: " if en else "साथ रखें: ") + r["keep"])
+    if n := r.get("note"):
+        lines.append(n["text"] + (f" {n['link']}" if n.get("link") else ""))
     lines.append("We don't forward complaints; only a count reaches officials." if en
                  else "हम शिकायत आगे नहीं भेजते; अधिकारियों तक सिर्फ़ गिनती पहुँचती है।")
     return "\n".join(lines)

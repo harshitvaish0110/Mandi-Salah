@@ -100,3 +100,32 @@ def test_a_chat_message_naming_a_complaint_gets_the_offices_not_advice(monkeypat
     assert "1800-1800-150" in out and "1076" in out
     msg["text"]["body"] = "complaint: weighed short at Barabanki mandi"
     assert "0522-2628063" in whatsapp.reply(con, msg, never, sms=True)   # Legal Metrology, by rules too
+
+
+def test_quality_and_registration_problems_carry_the_rule_that_settles_them(monkeypatch):
+    monkeypatch.setattr(llm, "structured", lambda system, user, schema: None)      # the backup rules
+    u = complaint.understand("सीतापुर क्रय केंद्र पर नमी ज़्यादा बताकर धान लौटा दिया")
+    assert (u["problem"], u["place"], u["district"], u["crop"]) == ("quality_cut", "centre", "Sitapur", "paddy")
+    r = complaint.reply(u, "hi")
+    assert [c["id"] for c in r["contacts"]] == ["fcs", "dfmo", "cm"]
+    assert "नमी 17% तक" in r["note"]["text"] and "DFPD" in r["note"]["source"]       # the limit, from msp.yaml
+    assert complaint.pick_rules("kendra pe nami jyada bata ke mana kar diya")[0] == "quality_cut"   # not "closed"
+    r = complaint.reply(complaint.understand("nami bata ke wapas kar diya"), "en")    # no crop named: every limit
+    assert "Paddy 17%" in r["note"]["text"] and "Maize 14%" in r["note"]["text"]
+    u = complaint.understand("token nahi mila, panjikaran me dikkat")
+    r = complaint.reply(u, "hi")
+    assert u["problem"] == "token_issue" and r["note"]["link"].startswith("https://eproc.up.gov.in/")
+    assert "eproc.up.gov.in" in complaint.text(r)
+
+
+def test_every_reply_carries_what_the_application_asks_and_sourced_hours():
+    for k in complaint.data()["problems"]:
+        for lang in ("hi", "en"):
+            r = complaint.reply({"problem": k, "place": "mandi", "district": None, "crop": None, "by": "rules"}, lang)
+            assert r["ask"] and all("{district}" not in c["name"] for c in r["contacts"]), (k, lang)
+    r = complaint.reply({"problem": "short_weighing", "place": "mandi", "district": None, "crop": None, "by": "rules"}, "en")
+    nch = next(c for c in r["contacts"] if c["id"] == "nch")
+    assert nch["hours"] == "8 am to 8 pm" and "8 am to 8 pm" in nch["source"]          # only hours a source states
+    assert next(c for c in r["contacts"] if c["id"] == "cm")["hours"] is None
+    r = complaint.reply({"problem": "late_payment", "place": "centre", "district": None, "crop": None, "by": "rules"}, "hi")
+    assert next(c for c in r["contacts"] if c["id"] == "dfmo")["template"] == "ज़िला खाद्य विपणन अधिकारी, {district}"

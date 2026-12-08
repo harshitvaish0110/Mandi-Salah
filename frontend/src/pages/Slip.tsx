@@ -126,7 +126,9 @@ export default function Slip() {
           {complaint && (
             <Note kind="stop" className="mt-4">
               <p className="font-bold">{c.wrong}</p>
-              <Link to="/complaint" state={{ pick: complaint }} className="btn btn-white btn-sm mt-2">{c.who}<Icon name="arrow" turn={90} className="size-4" /></Link>
+              {/* the checked figures ride along in the browser only, for the ready-made application there */}
+              <Link to="/complaint" state={{ pick: complaint, slip: checked && { fields: checked, failed: checks.filter((x) => x.ok === false && complaint.because.includes(x.key)) } }}
+                    className="btn btn-white btn-sm mt-2">{c.who}<Icon name="arrow" turn={90} className="size-4" /></Link>
             </Note>
           )}
           {sale?.crop && (
