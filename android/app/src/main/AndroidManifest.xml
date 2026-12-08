@@ -29,9 +29,9 @@
             <meta-data android:name="android.support.customtabs.trusted.DEFAULT_URL"
                 android:value="https://mandi-salah.onrender.com/" />
             <meta-data android:name="android.support.customtabs.trusted.STATUS_BAR_COLOR"
-                android:resource="@color/brand_red" />
+                android:resource="@color/night" />
             <meta-data android:name="android.support.customtabs.trusted.NAVIGATION_BAR_COLOR"
-                android:resource="@color/paper" />
+                android:resource="@color/night" />
             <meta-data android:name="android.support.customtabs.trusted.SCREEN_ORIENTATION"
                 android:value="portrait" />
 
