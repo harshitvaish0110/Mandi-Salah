@@ -973,6 +973,33 @@ cd ..\frontend && npm run dev           # http://localhost:5173 (proxies /api to
   - **The Awadhi and Bhojpuri wording of both new sentences is not native-checked.**
   - Checked: none of the 184 eval questions now reads as two crops. On the 7 Dec snapshot, three questions took
     about 3 s each. 239 backend tests.
+- [x] (9 Dec) **Complaints: a ready application, two more problems, the rule that settles them** (user pasted another
+  AI's list of six ideas; four were taken):
+  - **Two new problems**, listed before "centre closed" so ties go to them: rejected or cut for moisture or quality
+    (`quality_cut`) and registration, token or Farmer ID (`token_issue`). Both are routed to the helpline, then
+    the District Food Marketing Officer, then CM 1076; a quality cut at a mandi goes to the Mandi Samiti, then
+    CM 1076. Keyword rules know them in Roman and Devanagari (nami, rijekt, token, panjikaran, अंगूठा...).
+  - **The rule, with its source** (`complaint.note`, from `msp.yaml`): the official moisture and quality limits
+    for a quality cut (the crop's own when one is named, else every crop's moisture limit), or the Farmer ID rule
+    with the eproc registration link for a token problem. Chat replies carry it too.
+  - **A ready application and a call script** on `/complaint`, editable, with Copy, Share (the share sheet, else
+    `wa.me`) and Listen. **Written by code, not the LLM**:
+    - fixed sentences, the farmer's own words quoted as typed, the reply's `ask` line (new for every problem in
+      `complaints.yaml`) and the keep-ready list in the first person;
+    - [blanks] for the name, village and mobile;
+    - addressed to the first office that isn't a phone line (`fcs` and `nch` take calls).
+  - **From a slip check**, the slip's figures and the checks that caused the complaint (`ComplaintPick.because`)
+    ride along in the browser (router state, gone on reload) and appear as first-person facts ("I was paid
+    Rs 24,600: Rs 1,000 short"). Never our assumed rates or the MSP check: private trade isn't bound by MSP.
+  - **A district picker** in the reply. It is filled from the words, else from My Mandi, and fills the district
+    into the offices' names and the application. A picked district is not counted again.
+  - **Hours** are shown only where a source states them: the National Consumer Helpline, 8 am to 8 pm.
+  - **Not taken:**
+    - a personal complaint tracker (it would change the sign-in sync);
+    - the district complaint badge;
+    - a Mandi Parishad line (no number could be checked);
+    - `below_msp` as a complaint (selling below MSP at a mandi breaks no rule).
+  - Checked at 360 and 390 px in both languages, slip to complaint through the real slip page. 241 backend tests.
 - [ ] Next steps:
   - IVR history (5 Dec; all fixed and verified by real calls on 6 Dec, see the IVR item): the three `TWILIO_*` keys are on Render (set through the user's Chrome), and Render accepts a
     Twilio-signed step (200, the language menu). Twilio's 2026 trial refuses `Method` on the Calls API (400 "limited
