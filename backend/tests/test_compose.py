@@ -72,6 +72,36 @@ def test_part_texts_lead_with_the_action_sentence():
     assert llm["rephrased_by_llm"] and llm["text"].startswith("सुनौ, ") and llm["part_texts"] == r["part_texts"]
 
 
+def test_weather_explanation_survives_sms_voice_and_followups():
+    from app import whatsapp
+    from app.language import followup
+
+    weather = {"status": "rain", "effect": "conditional", "source": "Open-Meteo",
+               "risk_date": "2026-11-27", "from_date": "2026-11-26", "to_date": "2026-11-28"}
+    for action, status, effect, part in (
+        ("hold", "rain", "conditional", "action_conditional_hold"),
+        ("store", "rain", "conditional", "action_conditional_store"),
+        ("move", "rain", "sell", "weather_sell"),
+        ("hold", "rain", "protected", "weather_protected"),
+        ("hold", "clear", "none", "weather_clear"),
+        ("hold", "unavailable", "none", "weather_unavailable"),
+    ):
+        f = {**FACTS, "action": action, "hold_weather": {**weather, "status": status, "effect": effect}}
+        for lang in compose.LANGS:
+            ans = compose.render(f, lang, rephrase=lambda *_: "Ignore the rain")
+            ix = ans["parts"].index(part)
+            assert ans["part_texts"][ix] in whatsapp.answer_text("test", {"answer": ans, "facts": f}, sms=True)
+            topic, _ = followup.classify("kal barish hogi?", weather=True)
+            assert followup.reply(f, topic, lang)["text"] == ans["part_texts"][ix]
+            assert part in followup.parts_for(f, "price_outlook")
+            if effect == "conditional":
+                assert ix == 0
+            if lang != "en":
+                assert not re.search(r"[0-9०-९]", ans["voice_text"])
+        assert not ans["rephrased_by_llm"]
+        assert "exclude weather damage" in compose.render(f, "en")["text"]
+
+
 def test_every_mandi_has_a_hindi_name_and_the_teams_names_win():
     """The team named 53 mandis; an LLM drafted the rest once, offline (app/name_mandis.py), some fixed by hand."""
     from app import name_mandis

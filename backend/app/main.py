@@ -7,12 +7,13 @@ import base64
 import hmac
 import json
 import logging
+import math
 import os
 import re
 import threading
 import time
 import uuid
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, closing
 from datetime import date, timedelta
 
 import anyio
@@ -151,7 +152,7 @@ def advise(con, slots: Slots, origin: dict | None, *, channel: str, query: str |
     its old id (see get_answer). also, also_facts: the other crops of the question, their answers and facts, for
     the best way to sell all of them together (engine/combine.py)."""
     with make_client(20) as client:
-        facts = decide(con, slots, today=today_ist(), origin=origin, client=client)
+        facts = decide(con, slots, today=today_ist(), origin=origin, client=client, check_weather=True)
     # dialect words heard, yet the answer settled on Hindi (too few, or both dialects alike): the answer says so
     unsure = not lang and slots.language == "hi" and bool(query) and any(rules_parser.dialect_scores(query).values())
     answer = compose.render(facts, lang or slots.language, rephrase=parse.claude_rephrase if query and llm.client() else None,
@@ -329,18 +330,21 @@ def alert_check(wait: float = 60, force: bool = False, dry: bool = False) -> dic
 # Render's free plan keeps no disk: every redeploy (each evening's prices) and every wake-up from sleep starts from
 # the snapshot, and the answers saved since are gone. So each answer's link also carries the question itself (?q=),
 # and a link whose answer is gone is worked out again, under the same id, with the latest prices; the page says so.
-ASK_CODE_FIELDS = ("crop", "quantity", "unit", "district", "village", "variety", "vehicle", "intent", "sell_within_days",
-                   "transport_x")             # version 2 added transport_x; a version 1 link (sent before) has no such field
+ASK_CODE_FIELDS = ("crop", "quantity", "unit", "district", "village", "variety", "vehicle", "intent", "sell_within_days")
+# The pin follows the slots, so older links must use their original field list.
+ASK_CODE_EXTRA = {1: (), 2: ("transport_x",), 3: ("transport_x", "storage_exposure")}
 
 
 def ask_code(slots: Slots, origin: dict | None, lang: str) -> str:
     """The question packed for a link, short enough for an SMS (~50 characters for "40 qtl potato, Lucknow"): the
     usually empty fields come last and are dropped. A shared location goes in rounded to ~100 m."""
     pin = origin if origin and origin.get("how") in ("device", "whatsapp") else None
-    values = [getattr(slots, f) for f in ASK_CODE_FIELDS]
+    version = 3 if slots.storage_exposure else 2
+    fields = ASK_CODE_FIELDS + ASK_CODE_EXTRA[version]
+    values = [getattr(slots, f) for f in fields]
     values = [None if (f, v) == ("intent", "advice") else int(v) if isinstance(v, float) and v.is_integer() else v
-              for f, v in zip(ASK_CODE_FIELDS, values)]
-    row = [2, lang, *values, round(pin["lat"], 3) if pin else None, round(pin["lon"], 3) if pin else None]
+              for f, v in zip(fields, values)]
+    row = [version, lang, *values, round(pin["lat"], 3) if pin else None, round(pin["lon"], 3) if pin else None]
     while row[-1] is None:
         row.pop()
     return base64.urlsafe_b64encode(json.dumps(row, ensure_ascii=False, separators=(",", ":")).encode()).rstrip(b"=").decode()
@@ -351,9 +355,9 @@ def from_code(code: str) -> tuple[Slots, dict | None, str]:
     if len(code) > 800:
         raise ValueError("too long")
     row = json.loads(base64.urlsafe_b64decode(code + "=" * (-len(code) % 4)))
-    if not isinstance(row, list) or not row or row[0] not in (1, 2):
+    if not isinstance(row, list) or not row or type(row[0]) is not int or row[0] not in ASK_CODE_EXTRA:
         raise ValueError("not an ask code")
-    fields = ASK_CODE_FIELDS if row[0] == 2 else ASK_CODE_FIELDS[:-1]
+    fields = ASK_CODE_FIELDS + ASK_CODE_EXTRA[row[0]]
     full = len(fields) + 4
     if not 2 <= len(row) <= full:
         raise ValueError("not an ask code")
@@ -401,6 +405,41 @@ def get_answer(advice_id: str, lang: str | None = None, q: str | None = Query(No
             "slots": json.loads(row["slots_json"]), **rec, "names_hi": names_hi(rec)}
 
 
+class RemainingLoad(BaseModel):
+    quantity_qtl: float = Field(strict=True)
+
+
+@app.post("/api/answer/{advice_id}/remaining-mandis")
+def remaining_mandis(advice_id: str, body: RemainingLoad):
+    # A JSON exponent can overflow to infinity; keep non-finite inputs out of JSON error payloads too.
+    if not math.isfinite(body.quantity_qtl) or body.quantity_qtl <= 0:
+        raise HTTPException(422, "Remaining quantity must be positive and finite")
+    with closing(db.connect()) as con:
+        row = con.execute("SELECT slots_json, recommendation_json FROM advice_log WHERE id = ?", (advice_id,)).fetchone()
+        rec = json.loads(row["recommendation_json"]) if row else {}
+        if "answer" not in rec:
+            raise HTTPException(404, "no such answer")
+        original = rec["facts"]
+        if not original.get("qty_qtl") or body.quantity_qtl > original["qty_qtl"]:
+            raise HTTPException(422, "Remaining quantity exceeds the load in this selling plan")
+        slots = Slots.model_validate_json(row["slots_json"])
+        slots = slots.model_copy(update={"unit": "qtl", "quantity": body.quantity_qtl})
+        today = today_ist()
+        with make_client(12) as client:
+            facts = decide(con, slots, today=today, origin=original.get("origin"), client=client,
+                           mandis_only=True, full_load_qtl=original["qty_qtl"])
+        options = facts.get("options", [])
+        if any(not o["trips"] or not math.isfinite(o["net_per_qtl"]) for o in options):
+            raise HTTPException(422, "Remaining quantity is outside the range of the cost calculation")
+        result = {"quantity_qtl": body.quantity_qtl, "today": today, "options": options,
+                  "full_load_mandi": facts.get("full_load_mandi"),
+                  "names_hi": names_hi({"facts": facts}), "compared": facts.get("compared"),
+                  "variety_found": facts.get("variety_found")}
+        if facts.get("action") == "no_location":
+            result["reason"] = "no_location"
+        return result
+
+
 def saved_facts(rec: dict) -> dict:
     facts = dict(rec["facts"])
     if facts.get("price_date"):
@@ -430,7 +469,7 @@ def ask_followup(body: FollowIn):
             raise HTTPException(422, "the follow-up left the question incomplete")
         advice_id, record = advise(db.connect(), slots, origin, channel="web_followup", query=body.text, lang=lang)
         return {"kind": "answer", "id": advice_id, "q": record["q"], "changed": changed}
-    topic, by = followup.classify(body.text, old.crop)
+    topic, by = followup.classify(body.text, old.crop, weather=bool(saved["facts"].get("hold_weather")))
     return {"kind": "topic", "by": by, "model": llm.model_name() if by == "llm" else "rules",
             **followup.reply(saved_facts(saved), topic, lang)}
 

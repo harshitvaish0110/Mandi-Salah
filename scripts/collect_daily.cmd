@@ -24,10 +24,14 @@ echo [!date! !time!] rule watch>> "%LOG%"
 "%PY%" -m app.rule_watch >> "%LOG%" 2>&1
 for /l %%i in (1,1,3) do (
   echo [!date! !time!] datagov pull, try %%i>> "%LOG%"
-  "%PY%" -m app.collectors.run datagov >> "%LOG%" 2>&1 && goto publish
+  "%PY%" -m app.collectors.run datagov >> "%LOG%" 2>&1 && goto arrivals
   if %%i lss 3 ping -n 601 127.0.0.1 > nul
 )
 exit /b 1
+
+:arrivals
+"%PY%" -m app.collectors.run arrivals >> "%LOG%" 2>&1
+if errorlevel 1 echo [!date! !time!] arrival pull unavailable, continuing with price snapshot>> "%LOG%"
 
 :publish
 git fetch -q origin main >> "%LOG%" 2>&1

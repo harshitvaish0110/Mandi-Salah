@@ -3,6 +3,24 @@ import pytest
 from app.language import numbers, rules_parser
 
 
+@pytest.mark.parametrize("words,expected", [
+    ("Paddy is stored in the open. Should I sell?", "exposed"),
+    ("धान खुले में रखा है, कब बेचूँ?", "exposed"),
+    ("My harvest is under cover", "covered"),
+    ("गेहूँ गोदाम में रखा है", "covered"),
+    ("What if it is kept in a shed?", None),
+    ("The mandi is outside town. Should I sell my paddy?", None),
+    ("My paddy is covered in mud", None),
+    ("Is my wheat stored outside?", None),
+    ("क्या धान खुले में है?", None),
+    ("The crop is not under cover", None),
+    ("Should I put my wheat in storage?", None),
+    ("20 qtl paddy and 10 qtl wheat, it is uncovered", None),
+])
+def test_explicit_storage_exposure(words, expected):
+    assert rules_parser.parse(words).storage_exposure == expected
+
+
 # --- numbers ---
 
 @pytest.mark.parametrize("n,expected", [(1215, "1,215"), (140000, "1,40,000"), (35, "35"), (12345678, "1,23,45,678"),

@@ -28,6 +28,7 @@ class Slots(BaseModel):
     village: str | None = None
     district: str | None = None
     vehicle: Vehicle | None = None
+    storage_exposure: Literal["exposed", "covered"] | None = None
     sell_within_days: int | None = None
     # the farmer's own transport cost as a multiple of our estimate (the answer page works it out from the rupees they
     # pay to take this load to the nearest mandi): every trip is costed at that level. Only from the web page.

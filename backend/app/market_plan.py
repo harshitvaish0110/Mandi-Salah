@@ -31,6 +31,7 @@ class MarketRequest(BaseModel):
     variety: str | None = None
     vehicle: Literal["pickup", "truck", "tractor_trolley"] | None = None
     transport_x: float | None = Field(default=None, ge=0.1, le=10)
+    storage_exposure: Literal["exposed", "covered"] | None = None
 
 
 def market_plan(con, client, req: MarketRequest, today: date):
@@ -52,7 +53,7 @@ def market_plan(con, client, req: MarketRequest, today: date):
     nearby = []
     if req.quantity is not None:
         slots = Slots(**req.model_dump(exclude={"lat", "lon", "district"}), district=district or None)
-        facts = decide(con, slots, today=today, origin=origin, client=client)
+        facts = decide(con, slots, today=today, origin=origin, client=client, check_weather=True)
         record = json.loads(json.dumps({"facts": facts}, default=str, ensure_ascii=False))
         con.execute("INSERT INTO advice_log VALUES (?, ?, ?, ?, ?, ?, ?)",
                     (uuid.uuid4().hex[:12], db.now_utc(), "market_plan", None, slots.model_dump_json(),

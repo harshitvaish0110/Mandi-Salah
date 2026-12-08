@@ -162,7 +162,11 @@ export const useUi = () => {
 
 const inr = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 })
 export const rupees = (n: number) => `₹${inr.format(Math.round(n))}`
+export const rupeesAndPaise = new Intl.NumberFormat('en-IN', {
+  style: 'currency', currency: 'INR', minimumFractionDigits: 0, maximumFractionDigits: 2,
+}).format
 export const num = (n: number) => inr.format(Math.round(n))
+export const quintals = new Intl.NumberFormat('en-IN', { maximumSignificantDigits: 12 }).format
 
 export function day(iso: string, lang: UiLang, withYear = false) {
   const [y, m, d] = iso.split('-').map(Number)

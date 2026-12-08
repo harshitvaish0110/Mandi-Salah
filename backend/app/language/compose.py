@@ -96,6 +96,11 @@ def rephrase_is_safe(original: str, candidate: str) -> bool:
         _PH.sub("", candidate))
 
 
+def _best_arrivals(facts: dict) -> dict:
+    return next((o.get("arrivals") or {} for o in facts.get("options") or []
+                 if o["market"] == facts.get("best_mandi")), {})
+
+
 def plan_parts(facts: dict) -> list[str]:
     """Which template keys make up this answer, in reading order."""
     no_answer = facts["action"] in NO_ANSWER
@@ -103,12 +108,26 @@ def plan_parts(facts: dict) -> list[str]:
     if facts.get("hold_ruled_out"):                    # waiting would have paid, past the farmer's deadline: say so
         parts.append({0: "deadline_today", 1: "deadline_tomorrow"}.get(facts.get("sell_within_days"), "deadline_week"))
     if not no_answer:
+        weather = facts.get("hold_weather")
+        if weather:
+            effect = weather["effect"]
+            if effect == "conditional" and facts["action"] in ("hold", "store"):
+                parts[0] = f"action_conditional_{facts['action']}"
+            elif effect in ("sell", "protected"):
+                parts.append(f"weather_{effect}")
+            elif weather["status"] in ("clear", "unavailable"):
+                parts.append(f"weather_{weather['status']}")
+        if facts["action"] in ("move", "sell_here") and _best_arrivals(facts).get("above_typical"):
+            parts.append("large_load")
         found = facts.get("variety_found")
         if found is not None:
             parts.append("variety_used" if found else "variety_missing")
         elif facts.get("nearby_varieties"):
             parts.append("variety_hint")
-        parts.append("outlook" if facts.get("p10") is not None else "outlook_unavailable")
+        if facts.get("p10") is None:
+            parts.append("outlook_unavailable")
+        else:
+            parts.append("outlook_history" if weather else "outlook")
     parts += msp_parts(facts)
     if not no_answer:
         parts.append("source")
@@ -161,8 +180,14 @@ def values_for(facts: dict, lang: str) -> dict:
     t = templates()["names"]
     msp = facts.get("msp") or {}
     vals = {k: facts[k] for k in MONEY | COUNTS if facts.get(k) is not None}
+    if weather := facts.get("hold_weather"):
+        vals["weather_source"] = weather["source"]
+        for source, field in (("risk_date", "risk_date"), ("to_date", "weather_end")):
+            if weather.get(source):
+                vals[field] = date.fromisoformat(weather[source])
     crop = facts["crop"]
     vals.update({"crop": crops.name(crop, lang), "out_of": 10})
+    vals["arrival_product"] = _best_arrivals(facts).get("reported_product", {}).get(_script(lang), vals["crop"])
     if facts.get("variety") in crops.varieties(crop):
         vals["variety"] = crops.variety_name(crop, facts["variety"], lang)
     if facts.get("compared_variety"):
@@ -207,7 +232,7 @@ def render(facts: dict, lang: str, voice: bool = False, rephrase=None, dialect_f
     keys = plan_parts(facts)
     raw = " ".join(tset[k] for k in keys)
     used_llm = False
-    if rephrase:
+    if rephrase and not facts.get("hold_weather") and "large_load" not in keys:
         candidate = rephrase(raw, lang)
         if candidate and rephrase_is_safe(raw, candidate):
             raw, used_llm = candidate, True
@@ -220,4 +245,5 @@ def render(facts: dict, lang: str, voice: bool = False, rephrase=None, dialect_f
     # the same answer with numbers and dates as words, for text-to-speech (web "listen" button, IVR)
     voice_text = prefix + fill(raw, vals, lang, True)
     return {"lang": lang, "text": text, "parts": keys, "part_texts": part_texts, "rephrased_by_llm": used_llm,
-            "wording_reviewed": bool(tset.get("reviewed")), "voice_text": voice_text, "dialect_fallback": bool(prefix)}
+            "wording_reviewed": bool(tset.get("reviewed") and not facts.get("hold_weather") and "large_load" not in keys),
+            "voice_text": voice_text, "dialect_fallback": bool(prefix)}

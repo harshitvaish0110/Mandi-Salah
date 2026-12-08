@@ -1,12 +1,13 @@
-import type { Advice, Dashboard, Facts, Slots } from './api'
+import type { Advice, Dashboard, Facts, Option, Slots } from './api'
 
 // slip: the engine's entry-slip test against UP's latest prices for the same class (the backend sets it)
 export type MarketPoint = Dashboard['map'][number] & { classes?: Record<string, number>; slip?: boolean }
 export type Start = { district: string; village: string; lat?: number; lon?: number; quantity: string;
-  unit: string; vehicle: string; variety: string; transport_x?: number | null }
+  unit: string; vehicle: string; variety: string; transport_x?: number | null; storage_exposure?: Slots['storage_exposure'] }
 export type MarketPlan = { crop: string; today: string; origin: NonNullable<Facts['origin']>; facts: Facts | null;
   nearby: (MarketPoint & { road_km: number; distance_how: string; unusual: boolean })[]; names_hi: Record<string, string> }
 export type Choice = MarketPoint & { key: string; buyer: 'mandi' | 'centre'; distance?: number; estimated?: boolean;
+  arrivals?: Option['arrivals'];
   transport?: number; net?: number; trips?: number; comparable?: string; official?: boolean; advised?: boolean }
 export type MarketSort = 'name' | 'recommended' | 'distance' | 'price' | 'net' | 'fare'
 
@@ -14,7 +15,7 @@ export const emptyStart: Start = { district: '', village: '', quantity: '', vehi
 
 export function startFromSlots(slots: Partial<Slots>, pin?: { lat: number; lon: number } | null): Start {
   return { district: slots.district ?? '', village: slots.village ?? '', quantity: slots.quantity?.toString() ?? '',
-    vehicle: slots.vehicle ?? '', unit: slots.unit || 'qtl', variety: slots.variety || '', transport_x: slots.transport_x,
+    vehicle: slots.vehicle ?? '', unit: slots.unit || 'qtl', variety: slots.variety || '', transport_x: slots.transport_x, storage_exposure: slots.storage_exposure,
     ...(pin ? { lat: pin.lat, lon: pin.lon } : {}) }
 }
 
@@ -39,7 +40,7 @@ export function menuRows(d: Dashboard, plan?: MarketPlan): Choice[] {
   const f = plan.facts
   const rows: Choice[] = (f.options ?? []).map(o => ({
     key: o.market, buyer: 'mandi', market: o.market, district: o.district, lat: o.lat, lon: o.lon, date: o.date,
-    price: o.modal_price, unusual: o.unusual_price, below_gap: null, low_gap: null,
+    price: o.modal_price, unusual: o.unusual_price, below_gap: null, low_gap: null, arrivals: o.arrivals,
     distance: o.road_km, estimated: o.distance_how === 'estimate', transport: o.transport, net: o.net_total, trips: o.trips,
     classes: o.cls ? { [o.cls]: o.modal_price } : {}, comparable: f.compared?.en, advised: f.best_mandi === o.market && ['move','sell_here'].includes(f.action),
   }))

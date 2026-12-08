@@ -96,6 +96,18 @@ def test_the_web_follow_up_decides_again_or_answers_from_the_answer(con, roads, 
     assert api.post("/api/followup", json={"id": "abcdef123456", "text": "kyon?"}).status_code == 404
 
 
+def test_weather_followup_reads_the_forecast_saved_with_the_answer(monkeypatch):
+    saved = {"facts": {**PADDY, "action": "hold", "price_date": "2026-12-07",
+                       "hold_weather": {"source": "Open-Meteo", "status": "rain", "effect": "conditional",
+                                        "risk_date": "2026-12-09", "to_date": "2026-12-10"}},
+             "slots": {"crop": "paddy"}, "answer": {"lang": "en"}}
+    monkeypatch.setattr(main, "get_answer", lambda *a, **kw: saved)
+    monkeypatch.setattr(llm, "client", lambda: None)
+    reply = TestClient(main.app).post("/api/followup", json={"id": "test", "text": "what about rain?"}).json()
+    assert reply["kind"] == "topic" and reply["topic"] == "hold_weather"
+    assert "9 Dec 2026" in reply["text"] and "only if" in reply["text"]
+
+
 def test_in_chat_a_question_about_the_answer_gets_its_checked_part(api):  # noqa: F811
     post(api, text(1, "Hamre paas 40 kuntal aloo hai"))
     post(api, {"from": PHONE, "id": "wamid.2", "type": "location",

@@ -22,7 +22,7 @@ from .language.slots import Slots
 log = logging.getLogger(__name__)
 RECENT: deque = deque(maxlen=30)   # last WhatsApp and SMS events, for GET /api/channels/recent; never numbers or text
 SESSION = timedelta(minutes=30)
-FIELDS = ("crop", "variety", "quantity", "unit", "village", "district", "vehicle", "sell_within_days")
+FIELDS = ("crop", "variety", "quantity", "unit", "village", "district", "vehicle", "sell_within_days", "storage_exposure")
 # ponytail: a word list, so "hi" isn't taken for a village name; the Claude parser makes it moot once the key is in
 GREETINGS = {"hi", "hello", "hey", "namaste", "namaskar", "ok", "okay", "thanks", "नमस्ते", "नमस्कार", "प्रणाम",
              "राम", "धन्यवाद", "ठीक"}
@@ -80,6 +80,8 @@ def merge(old: Slots, new: Slots) -> Slots:
     out = old.model_copy(update={k: v for k in FIELDS if (v := getattr(new, k)) is not None})
     if new.crop and new.crop != old.crop and new.variety is None:
         out.variety = None                       # a new crop: the old crop's variety doesn't carry over
+    if new.crop and old.crop and new.crop != old.crop and new.storage_exposure is None:
+        out.storage_exposure = None  # cover describes one lot
     # other crops named with this one wait while a place or load is asked for; naming a crop again replaces them
     out.also = new.also if new.crop else old.also
     if new.language != "hi":      # a bare "Barabanki" reads as Hindi; keep the dialect already heard
@@ -238,7 +240,7 @@ def also_answers(slots: Slots, origin: dict | None, advise) -> list[tuple]:
     None), so the farmer is asked for its load, never guessed for."""
     out = []
     for a in slots.also:
-        one = slots.model_copy(update={**a.model_dump(), "also": []})
+        one = slots.model_copy(update={**a.model_dump(), "also": [], "storage_exposure": None})
         out.append((a, *advise(one)) if not _missing(one, origin) else (a, None, None))
     return out
 
@@ -268,7 +270,7 @@ def _about_answer(slots: Slots, origin: dict | None, new: Slots, text: str, advi
         record = advise(slots, origin, text)[1]
         if followup.changes(slots, new, record["facts"]):
             return None
-    topic, _ = followup.classify(text, slots.crop)
+    topic, _ = followup.classify(text, slots.crop, weather=True)
     if topic == "none" and (len(text.split()) <= 4 or any(getattr(new, k) is not None for k in followup.CHANGES)):
         return None
     record = record or advise(slots, origin, text)[1]

@@ -3,6 +3,7 @@
 import { Suspense, lazy, useEffect, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import AllCrops from '../components/AllCrops'
+import BuyerConfirmation from '../components/BuyerConfirmation'
 import DetailSection from '../components/DetailSection'
 import FollowUp from '../components/FollowUp'
 import Gantry from '../components/Gantry'
@@ -12,7 +13,8 @@ import Outlook from '../components/Outlook'
 import { Icon, Loading, Note, Page, Plate, Segmented, Sign, bearing, compass, directionsUrl, type IconName } from '../components/ui'
 import { answerHref, ask, getAnswer, type Advice, type AlsoAnswer, type AnswerLang, type Facts, type Option, type Slots } from '../lib/api'
 import { findCrop } from '../lib/crops'
-import { cropName, day, mandiName, num, rupees, useUi, varietyName, vehicleName, type Strings, type UiLang } from '../lib/i18n'
+import { cropName, day, mandiName, num, quintals, rupees, useUi, varietyName, vehicleName, type Strings, type UiLang } from '../lib/i18n'
+import { weatherSummary } from '../lib/holdWeather'
 import { remember, saveMine } from '../lib/mine'
 import { useSpeaker } from '../lib/speech'
 import { useSceneCrop } from '../lib/theme'
@@ -30,6 +32,12 @@ function headline(f: Facts, m: (s?: string) => string, lang: UiLang) {
   const em = (s: string) => <span className="text-milestone">{s}</span>
   const n = f.hold_days ?? 14
   const crop = cropName(f.crop, lang)
+  if (f.hold_weather?.effect === 'conditional') {
+    if (f.action === 'store') return lang === 'hi'
+      ? <>कोल्ड स्टोर तक माल सूखा रख सकें तो ही {n} दिन रुकें</>
+      : <>Wait {n} days only if you can keep the load dry until it reaches cold storage</>
+    return lang === 'hi' ? <>माल सूखा रख सकें तो ही {n} दिन रुकें</> : <>Wait {n} days only if you can keep the load dry</>
+  }
   if (lang === 'hi') {
     switch (f.action) {
       case 'move': case 'sell_here': return <>{em(m(f.best_mandi))} में इस हफ़्ते बेचें</>
@@ -53,7 +61,7 @@ function headline(f: Facts, m: (s?: string) => string, lang: UiLang) {
 }
 
 function why(f: Facts, m: (s?: string) => string, lang: UiLang): ReactNode {
-  const q = f.qty_qtl ? num(f.qty_qtl) : ''
+  const q = f.qty_qtl ? quintals(f.qty_qtl) : ''
   const b = (s: string) => <b className="font-bold text-reflect">{s}</b>
   if (f.action === 'move' && f.gain_per_qtl) {
     return lang === 'hi'
@@ -201,7 +209,7 @@ export default function Answer() {
   const [error, setError] = useState('')
   const [switching, setSwitching] = useState<AnswerLang | null>(null)
   const [reasking, setReasking] = useState(false)
-  const [saved, setSaved] = useState(false)
+  const [savedId, setSavedId] = useState('')
   const navigate = useNavigate()
   const speaker = useSpeaker(data?.answer.lang === 'en' ? 'en' : 'hi')
   useSceneCrop(data?.facts.crop)
@@ -227,7 +235,8 @@ export default function Answer() {
   const reask = (change: Partial<Slots>) => {
     if (!data) return
     const o = data.facts.origin
-    const pin = o && !(data.slots.village || data.slots.district) ? { lat: o.lat, lon: o.lon } : {}
+    const pin = o && (['device', 'whatsapp'].includes(o.how) || !(data.slots.village || data.slots.district)) ? { lat: o.lat, lon: o.lon } : {}
+    setError('')
     setReasking(true)
     ask({ slots: { ...data.slots, ...change }, lang: data.answer.lang, ...pin })
       .then((r) => (r.status === 'need_more' ? setError(t.notFound) : navigate(answerHref(r), { state: r, preventScrollReset: true })))
@@ -253,7 +262,7 @@ export default function Answer() {
   const varieties = findCrop(f.crop)?.varieties ?? []
   const asked = [
     variety ? `${variety} ${crop}` : crop,
-    f.qty_qtl ? `${num(f.qty_qtl)} ${lang === 'hi' ? 'क्विंटल' : 'qtl'}` : null,
+    f.qty_qtl ? `${quintals(f.qty_qtl)} ${lang === 'hi' ? 'क्विंटल' : 'qtl'}` : null,
     s.vehicle ? vehicleName(s.vehicle, lang) : f.options?.length ? `${vehicleName(f.options[0].vehicle, lang)} (${t.assumed})` : null,
     s.village || s.district || f.origin?.label,
   ].filter(Boolean)
@@ -321,6 +330,31 @@ export default function Answer() {
           </p>
         )}
       </Sign>
+      {f.hold_weather && (
+        <section className="panel px-4 py-3.5" aria-labelledby="hold-weather-h">
+          <h2 id="hold-weather-h" className="h-sec">{lang === 'hi' ? 'भंडारण और मौसम' : 'Weather and storage'}</h2>
+          <p className="mt-1">{weatherSummary(f.hold_weather, lang)}</p>
+          <p className="cap mt-1">{place && <>{place} · </>}
+            <a href="https://open-meteo.com/" target="_blank" rel="noreferrer" className="link">{f.hold_weather.source}</a>
+            {f.hold_weather.status === 'rain' && <> · {day(f.hold_weather.from_date, lang)} – {day(f.hold_weather.to_date, lang, true)}</>}
+          </p>
+          {f.hold_weather.status === 'rain' && (
+            <fieldset className="mt-3" disabled={stale || reasking || !!switching} aria-busy={reasking}>
+              <legend className="font-bold">{lang === 'hi' ? 'बारिश के समय माल कहाँ रहेगा?' : 'Where will this load be during the rain?'}</legend>
+              <div className="mt-1 flex flex-wrap gap-2">
+                {(['covered', 'exposed'] as const).map(exposure => (
+                  <button key={exposure} type="button" aria-pressed={s.storage_exposure === exposure}
+                          className={s.storage_exposure === exposure ? 'btn btn-primary' : 'btn btn-line'}
+                          onClick={() => { if (s.storage_exposure !== exposure) reask({ storage_exposure: exposure }) }}>
+                    {exposure === 'covered' ? (lang === 'hi' ? 'सूखी जगह में' : 'Dry, under cover') : (lang === 'hi' ? 'खुले में' : 'Exposed to rain')}
+                  </button>
+                ))}
+              </div>
+              {reasking && <p role="status" className="cap mt-2">{t.recomputing}</p>}
+            </fieldset>
+          )}
+        </section>
+      )}
       {data.rebuilt && <Note>{t.rebuilt}</Note>}
       {data.answer.dialect_fallback && data.answer.lang === 'hi' && <Note>{t.dialectFallback}</Note>}
       {f.variety_found === false && variety && f.compared_variety && (
@@ -334,7 +368,7 @@ export default function Answer() {
           <ul className="mt-2 divide-y divide-lane">
             {data.also.map((a) => (
               <AlsoCrop key={a.crop} a={a} answerLang={answerLang} busy={reasking}
-                        onAsk={(qty) => reask({ crop: a.crop, variety: a.variety, quantity: qty, unit: 'qtl', also: [] })} />
+                        onAsk={(qty) => reask({ crop: a.crop, variety: a.variety, quantity: qty, unit: 'qtl', storage_exposure: null, also: [] })} />
             ))}
           </ul>
         </section>
@@ -382,7 +416,7 @@ export default function Answer() {
         )}
         {f.fleet && f.qty_qtl ? <LoadSwitch key={data.id} qty={f.qty_qtl} vehicle={s.vehicle ?? ''} fleet={f.fleet}
                                             busy={reasking} onApply={(qty, vehicle) => reask({ quantity: qty, unit: 'qtl', vehicle: vehicle || null })} /> : null}
-        <Gantry options={f.options} pick={f.action === 'sell_msp' ? '' : f.best_mandi ?? ''} origin={f.origin} namesHi={data.names_hi} today={f.today} qty={f.qty_qtl}
+        <Gantry options={f.options} pick={f.action === 'sell_msp' ? '' : f.best_mandi ?? ''} origin={f.origin} namesHi={data.names_hi} today={f.today} qty={f.qty_qtl} planLink={!stale}
                 footer={<p className="flex flex-wrap gap-1.5 pb-1"><Plate>{t.source}: {sourceName(f)}</Plate><Plate assumed>{t.costs}: {t.assumed}</Plate></p>} />
         {nearest && nearest.transport > 0 && (
           <TripCost key={`trip-${data.id}`} near={nearest} x={f.transport_x ?? null} name={m(nearest.market)} busy={reasking}
@@ -396,15 +430,17 @@ export default function Answer() {
     <Page wide className="max-w-[60rem]!" busy={stale || reasking}>
       {verdict}
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        {f.qty_qtl && f.action !== 'msp_only' ? (saved
+        {f.qty_qtl && f.action !== 'msp_only' ? (savedId === data.id
           ? <Link to="/my" className="btn btn-line">{t.savedMine}</Link>
-          : <button type="button" onClick={() => { saveMine(data); setSaved(true) }} className="btn btn-line">{t.saveMine}</button>) : null}
+          : <button type="button" onClick={() => { saveMine(data); setSavedId(data.id) }} className="btn btn-line">{t.saveMine}</button>) : null}
         <Link to="/ask" className="btn btn-line">{t.askAgain}</Link>
       </div>
 
       <div className="panel mt-6 divide-y divide-lane">
         {f.action === 'sell_msp' && <MspSign f={f} lang={lang} namesHi={data.names_hi} />}
         {gantry}
+        {!stale && f.qty_qtl != null && f.qty_qtl > 0 && f.action !== 'msp_only' &&
+          <BuyerConfirmation key={data.id} planId={data.id} crop={f.crop} load={f.qty_qtl} options={f.options} namesHi={data.names_hi} />}
         {route}
         {Boolean(f.qty_qtl && (f.options?.length || f.msp_centre)) && (
           <DetailSection id="tools-h" defer title={lang === 'hi' ? 'बिक्री के विकल्प और यात्रा सार' : 'Compare sale options and plan your trip'}>

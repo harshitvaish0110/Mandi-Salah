@@ -2,20 +2,25 @@
 
     python -m app.collectors.run master                 # UP mandi list from Agmarknet (no key)
     python -m app.collectors.run datagov                # today's UP prices (DATAGOV_API_KEY)
+    python -m app.collectors.run arrivals               # recent arrivals from UP Krishi Vipran and e-NAM
     python -m app.collectors.run ceda --from 2019-01-01 # history for the demo districts (CEDA_API_KEY)
     python -m app.collectors.run roads                  # road km between neighbouring mandis (public OSRM), cached
     python -m app.collectors.run centres                # UP purchase centres (eproc public report) -> data/purchase_centres.csv.gz
 """
 import argparse
+import json
 import sys
 import time
 from datetime import date, timedelta
+from pathlib import Path
 
 import httpx
 
 from .. import db
 from ..config import settings
-from . import agmarknet, ceda, centres, datagov, geocode
+from ..engine.arrivals import WINDOW_DAYS
+from ..engine.decide import today_ist
+from . import agmarknet, ceda, centres, datagov, enam, geocode, up_arrivals
 from .http import make_client, redact
 
 
@@ -59,6 +64,41 @@ def cmd_datagov(con) -> int:
     days = sorted({r["date"] for r in rows})
     print(f"data.gov.in: {n} UP price rows for {', '.join(days) or 'no date'}; raw pages in {raw_dir}")
     return n
+
+
+def cmd_enam(con, today: date, path: Path | None = None, end: date | None = None) -> int:
+    if path:
+        end = min(end or today, today)
+        start = end - timedelta(days=WINDOW_DAYS - 1)
+        report = json.loads(path.read_text(encoding="utf-8-sig"))
+    else:
+        # The public trading form offers the last seven completed days.
+        start, end = today - timedelta(days=7), today - timedelta(days=1)
+        with make_client() as client:
+            report = enam.fetch(client, start, end)
+    n = enam.store(con, report, start, end)
+    print(f"e-NAM: {n} daily arrivals for mapped UP mandis between {start} and {end}")
+    return n
+
+
+def cmd_arrivals(con, today: date, path: Path | None = None, end: date | None = None) -> int:
+    if path is not None:
+        return cmd_enam(con, today, path, end)
+    counts = []
+    try:
+        with make_client() as client:
+            count = up_arrivals.refresh(con, client, today - timedelta(days=1))
+        print(f"UP Krishi Vipran: {count} daily arrivals")
+        counts.append(count)
+    except (ValueError, httpx.HTTPError) as exc:
+        print(f"UP Krishi Vipran unavailable: {type(exc).__name__}", file=sys.stderr)
+    try:
+        counts.append(cmd_enam(con, today))
+    except (ValueError, httpx.HTTPError) as exc:
+        print(f"e-NAM unavailable: {type(exc).__name__}", file=sys.stderr)
+    if not counts:
+        raise ValueError("Neither source returned a valid arrival report")
+    return sum(counts)
 
 
 def cmd_history(con, start: date, end: date, crops) -> int:
@@ -147,6 +187,9 @@ def main(argv=None) -> int:
     sub.add_parser("master")
     sub.add_parser("geocode")
     sub.add_parser("datagov")
+    a = sub.add_parser("arrivals", help="daily arrivals from UP Krishi Vipran pilot mandis and e-NAM")
+    a.add_argument("--input", type=Path, help="read a saved JSON response from the same e-NAM report")
+    a.add_argument("--to", dest="end", type=date.fromisoformat, help="last reporting date in a saved report (IST)")
     sub.add_parser("roads")
     sub.add_parser("centres")
     h = sub.add_parser("history", help="past days from data.gov.in's variety-wise dataset (fills the gap after CEDA)")
@@ -162,6 +205,8 @@ def main(argv=None) -> int:
     c.add_argument("--districts", nargs="*")
     c.add_argument("--quantities", action="store_true", help="fetch arrivals instead of prices")
     args = p.parse_args(argv)
+    if args.cmd == "arrivals" and args.end and not args.input:
+        p.error("--to requires a saved e-NAM report via --input")
 
     con = db.connect()
     started = db.now_utc()
@@ -174,6 +219,8 @@ def main(argv=None) -> int:
             n = cmd_history(con, args.start, args.end, args.crops)
         elif args.cmd == "datagov":
             n = cmd_datagov(con)
+        elif args.cmd == "arrivals":
+            n = cmd_arrivals(con, today_ist(), args.input, args.end)
         elif args.cmd == "centres":
             n = cmd_centres(con)
         elif args.cmd == "roads":

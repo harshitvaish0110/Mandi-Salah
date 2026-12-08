@@ -173,7 +173,8 @@ def arrivals(con, today: date) -> dict:
     upcoming = [((this_week - 1 + i) % 52) + 1 for i in range(4)]
     result = {}
     for crop, names in ARRIVAL_CROPS:
-        rows = con.execute(f"SELECT date, market, quantity FROM quantities WHERE commodity IN "
+        # This historical series uses CEDA's original scale. Other feeds can cover the same market-day in other units.
+        rows = con.execute(f"SELECT date, market, quantity FROM quantities WHERE source = 'ceda' AND commodity IN "
                            f"({','.join('?' * len(names))}) AND quantity > 0", list(names)).fetchall()
         if not rows:
             continue

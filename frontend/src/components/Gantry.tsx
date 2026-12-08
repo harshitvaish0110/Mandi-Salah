@@ -5,17 +5,18 @@
 // dashed one, and a price more than 3 days old wears a plate with a broken edge.
 import { useLayoutEffect, useRef } from 'react'
 import type { Option } from '../lib/api'
-import { day, mandiName, num, rupees, useUi, vehicleName } from '../lib/i18n'
+import { day, mandiName, num, quintals, rupees, useUi, vehicleName } from '../lib/i18n'
 import { motionNow, reducedMotion } from '../lib/motion'
 import { Icon, Milestone, Sign, bearing, compass } from './ui'
+import ArrivalComparison from './ArrivalComparison'
 
 type FlipState = ReturnType<NonNullable<ReturnType<typeof motionNow>>['Flip']['getState']>
 const STALE_DAYS = 3
 const ageDays = (date: string, today: string) => Math.round((Date.parse(today) - Date.parse(date)) / 86_400_000)
 
-export default function Gantry({ options, pick, origin, namesHi, today, qty, footer }: {
+export default function Gantry({ options, pick, origin, namesHi, today, qty, footer, planLink }: {
   options: Option[]; pick: string; origin?: { lat: number; lon: number } | null; namesHi: Record<string, string>
-  today: string; qty?: number; footer?: React.ReactNode
+  today: string; qty?: number; footer?: React.ReactNode; planLink?: boolean
 }) {
   const { lang, t } = useUi()
   const box = useRef<HTMLDivElement>(null)
@@ -64,7 +65,7 @@ export default function Gantry({ options, pick, origin, namesHi, today, qty, foo
     <Sign aria-labelledby="gantry-h" className="!px-0 !pb-3 !pt-4">
       <div className="px-5 pb-3">
         <h2 id="gantry-h" className="h-sec">{t.gantry}</h2>
-        {qty ? <p className="mt-0.5 text-sm text-sign-ink">{t.gantrySub(num(qty))}</p> : null}
+        {qty ? <p className="mt-0.5 text-sm text-sign-ink">{t.gantrySub(quintals(qty))}</p> : null}
       </div>
       <div ref={box} className="relative px-3">
         <div ref={lane} data-flip-id="lane" hidden aria-hidden="true"
@@ -117,6 +118,7 @@ export default function Gantry({ options, pick, origin, namesHi, today, qty, foo
                         <Icon name="warn" className="size-3.5" />{lit ? t.checkPrice : t.notAdvised}
                       </span>
                     )}
+                    <ArrivalComparison arrivals={o.arrivals} qty={qty} planLink={planLink} />
                   </th>
                   <td className={`border-b-2 py-2.5 pr-4 text-right ${line}`}>
                     <span className="block text-[1.375rem] font-extrabold leading-none tracking-[-0.01em] sm:text-[1.625rem]">{rupees(o.net_per_qtl)}</span>

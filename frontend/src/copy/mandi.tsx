@@ -1,15 +1,15 @@
-import { num, rupees } from '../lib/i18n'
+import { num, quintals, rupees } from '../lib/i18n'
 export const copy = {
   en: {
     back: 'Mandi watch', load: 'Your load', qtl: 'quintals', apply: 'Work it out',
-    sellHere: (q: number) => `If you sell ${num(q)} quintals here`,
+    sellHere: (q: number) => `If you sell ${quintals(q)} quintals here`,
     takeHome: 'You take home', perQtl: 'a quintal',
     breakdown: (p: number, t: number, c: number) => `Price ${rupees(p)}, minus transport ${rupees(t)} and mandi charges ${rupees(c)}, a quintal.`,
     priceOf: (d: string) => `Price reported ${d}`, assumed: 'transport and charges are estimates',
     fromHere: 'Worked out for a farmer next to this mandi: every distance is measured from here.',
     noHere: (c: string) => `This mandi has not reported a ${c} price in the last 7 days, so there is no take-home to work out here.`,
     elsewhere: 'Or take it to another mandi',
-    move: (m: string, g: number, t: number, q: number) => <><b>{m}</b> pays <b>{rupees(g)} a quintal more</b> after transport and charges: about <b>{rupees(t)}</b> on your {num(q)} quintals.</>,
+    move: (m: string, g: number, t: number, q: number) => <><b>{m}</b> pays <b>{rupees(g)} a quintal more</b> after transport and charges: about <b>{rupees(t)}</b> on your {quintals(q)} quintals.</>,
     stay: 'No mandi within reach beats selling here, once transport and charges are taken out.',
     centre: (name: string, km: number, g: number, mandi: string) => <>Better still: sell at MSP at <b>{name}</b> ({num(km)} km): <b>{rupees(g)} a quintal more</b> than at {mandi}.</>,
     aCentre: 'a government purchase centre',
@@ -28,14 +28,14 @@ export const copy = {
   },
   hi: {
     back: 'मंडी निगरानी', load: 'आपका माल', qtl: 'क्विंटल', apply: 'हिसाब लगाएँ',
-    sellHere: (q: number) => `यहाँ ${num(q)} क्विंटल बेचें तो`,
+    sellHere: (q: number) => `यहाँ ${quintals(q)} क्विंटल बेचें तो`,
     takeHome: 'आपके हाथ आएगा', perQtl: 'प्रति क्विंटल',
     breakdown: (p: number, t: number, c: number) => `भाव ${rupees(p)}, उसमें से ढुलाई ${rupees(t)} और मंडी ख़र्च ${rupees(c)} घटाकर, प्रति क्विंटल।`,
     priceOf: (d: string) => `भाव ${d} का`, assumed: 'ढुलाई और ख़र्च अनुमान हैं',
     fromHere: 'हिसाब इस मंडी के पास के किसान के लिए है: हर दूरी यहीं से नापी गई है।',
     noHere: (c: string) => `इस मंडी ने पिछले 7 दिन में ${c} का भाव नहीं भेजा, इसलिए यहाँ का हिसाब नहीं बनता।`,
     elsewhere: 'या दूसरी मंडी ले जाएँ',
-    move: (m: string, g: number, t: number, q: number) => <><b>{m}</b> में ढुलाई और ख़र्च के बाद <b>{rupees(g)} प्रति क्विंटल ज़्यादा</b> मिलेगा: आपके {num(q)} क्विंटल पर लगभग <b>{rupees(t)}</b>।</>,
+    move: (m: string, g: number, t: number, q: number) => <><b>{m}</b> में ढुलाई और ख़र्च के बाद <b>{rupees(g)} प्रति क्विंटल ज़्यादा</b> मिलेगा: आपके {quintals(q)} क्विंटल पर लगभग <b>{rupees(t)}</b>।</>,
     stay: 'ढुलाई और ख़र्च घटाने के बाद पास की कोई मंडी यहाँ से ज़्यादा नहीं देती।',
     centre: (name: string, km: number, g: number, mandi: string) => <>इससे भी अच्छा: <b>{name}</b> ({num(km)} किमी) पर MSP पर बेचें: {mandi} से <b>{rupees(g)} प्रति क्विंटल ज़्यादा</b>।</>,
     aCentre: 'सरकारी क्रय केंद्र',
