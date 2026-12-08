@@ -13,7 +13,8 @@ export default function ArrivalComparison({ arrivals, qty, planLink = false }: {
       <p>{result.evidence}</p>
       <p>{result.note}</p>
     </details>
-    {result.warning && <p className="font-semibold">{result.warning}{planLink && <> <a className="link" href="#buyer-confirmation">
+    {result.warning && <p className="font-semibold">{result.warning}{planLink && <> <a className="link" href="#buyer-confirmation"
+      onClick={() => { const box = document.getElementById('buyer-confirmation')?.closest('details'); if (box) box.open = true }}>
       {lang === 'hi' ? 'तय मात्रा और भाव भरें' : 'Enter agreed quantity and price'}</a></>}</p>}
   </div>
 }

@@ -439,8 +439,6 @@ export default function Answer() {
       <div className="panel mt-6 divide-y divide-lane">
         {f.action === 'sell_msp' && <MspSign f={f} lang={lang} namesHi={data.names_hi} />}
         {gantry}
-        {!stale && f.qty_qtl != null && f.qty_qtl > 0 && f.action !== 'msp_only' &&
-          <BuyerConfirmation key={data.id} planId={data.id} crop={f.crop} load={f.qty_qtl} options={f.options} namesHi={data.names_hi} />}
         {route}
         {Boolean(f.qty_qtl && (f.options?.length || f.msp_centre)) && (
           <DetailSection id="tools-h" defer title={lang === 'hi' ? 'बिक्री के विकल्प और यात्रा सार' : 'Compare sale options and plan your trip'}>
@@ -452,6 +450,11 @@ export default function Answer() {
               <SaleComparison key={data.id} advice={data} />
               {f.action === 'sell_msp' && <DepartureSummary advice={data} dest={dest} />}
             </Suspense>
+          </DetailSection>
+        )}
+        {!stale && f.qty_qtl != null && f.qty_qtl > 0 && f.action !== 'msp_only' && (
+          <DetailSection id="buyers-h" title={lang === 'hi' ? 'खरीदार से सौदा तय? बाकी माल का हिसाब' : 'Agreed with a buyer? Plan the rest'}>
+            <BuyerConfirmation key={data.id} planId={data.id} crop={f.crop} load={f.qty_qtl} options={f.options} namesHi={data.names_hi} />
           </DetailSection>
         )}
         {(f.calendar || !!f.options?.length || (f.hold_wins !== undefined && !!f.hold_days)) && (

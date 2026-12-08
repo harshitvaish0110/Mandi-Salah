@@ -274,6 +274,8 @@ def _about_answer(slots: Slots, origin: dict | None, new: Slots, text: str, advi
     if topic == "none" and (len(text.split()) <= 4 or any(getattr(new, k) is not None for k in followup.CHANGES)):
         return None
     record = record or advise(slots, origin, text)[1]
+    if topic == "hold_weather" and not record["facts"].get("hold_weather"):
+        topic = followup.classify(text, slots.crop)[0]     # no weather in this answer: a rain word asks something else
     r = followup.reply(record["facts"], topic, new.language if new.language != "hi" else slots.language)
     # the reply's own parts and spoken version: a voice note of it, and a map pin only if it names the centre (pin_for)
     return r["text"], {**record, "followup": True, "answer": {**record["answer"], "parts": r["parts"],

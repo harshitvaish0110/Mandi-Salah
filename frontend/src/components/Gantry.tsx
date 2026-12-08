@@ -118,7 +118,8 @@ export default function Gantry({ options, pick, origin, namesHi, today, qty, foo
                         <Icon name="warn" className="size-3.5" />{lit ? t.checkPrice : t.notAdvised}
                       </span>
                     )}
-                    <ArrivalComparison arrivals={o.arrivals} qty={qty} planLink={planLink} />
+                    {/* most mandis publish no arrivals: say so in the trip plan, not on every row */}
+                    <ArrivalComparison arrivals={o.arrivals ?? undefined} qty={qty} planLink={planLink} />
                   </th>
                   <td className={`border-b-2 py-2.5 pr-4 text-right ${line}`}>
                     <span className="block text-[1.375rem] font-extrabold leading-none tracking-[-0.01em] sm:text-[1.625rem]">{rupees(o.net_per_qtl)}</span>

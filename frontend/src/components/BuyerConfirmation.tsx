@@ -56,9 +56,8 @@ export default function BuyerConfirmation({ planId, crop, load, options, namesHi
     if (proposed && preview && !saving) void record(proposed)
   }
 
-  return <section id="buyer-confirmation" aria-labelledby="buyer-confirmation-title" tabIndex={-1}
-    className="scroll-mt-20 px-4 py-4 sm:px-5">
-    <h2 className="h-sec" id="buyer-confirmation-title">{l('Buyer confirmations', 'खरीदारों की पुष्टि')}</h2>
+  // The answer page's collapsible section carries the heading and the padding.
+  return <section id="buyer-confirmation" aria-labelledby="buyers-h" tabIndex={-1} className="scroll-mt-20">
     <p>{cropName(crop, lang)} · {l('Total load', 'कुल माल')} {quintals(load)} {unit}</p>
     <div className="my-3 grid gap-2 border-y border-lane py-3 sm:grid-cols-2" aria-live="polite" aria-atomic="true">
       <p>{l('Total confirmed value before costs', 'ख़र्च से पहले कुल तय रकम')}<strong className="block">{rupeesAndPaise(totals.gross)}</strong></p>

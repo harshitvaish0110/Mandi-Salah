@@ -121,6 +121,8 @@ def test_in_chat_a_question_about_the_answer_gets_its_checked_part(api):  # noqa
     assert api.sent[-1][1] == why["text"]
     assert api.voices[-1] == (PHONE, why["voice_text"]) != (PHONE, answer_voice)   # the follow-up spoken, not the answer
     assert len(api.pins) == pins                                               # and no second pin of the same mandi
+    post(api, text(40, "बरखा होत है, ई मंडी मा बेचै की सलाह काहे दिहेव?"))     # a rain word, but this answer has no forecast
+    assert api.sent[-1][1] == why["text"]
     post(api, text(4, "kal mausam kaisa rahega bataiye zara"))                 # fits no topic: says so, gives the helpline
     assert api.sent[-1][1] == followup.reply(facts, "none", "awadhi")["text"]
     assert api.voices[-1][1] == followup.reply(facts, "none", "awadhi")["voice_text"]
