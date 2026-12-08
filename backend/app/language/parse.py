@@ -53,7 +53,8 @@ Never convert units and never guess a quantity.
 Sitapur, Lucknow). A named village or town goes in village, even if you know its district; fill district only with \
 a district they named. null if not said.
 - vehicle: tractor/trolley -> tractor_trolley, pickup/tempo/chhota hathi -> pickup, truck -> truck. null if not said.
-- sell_within_days: aaj/today -> 0, kal/tomorrow -> 1, is hafte/this week -> 7. null if not said.
+- sell_within_days: only when they say they must sell by then (aaj hi bechna hai -> 0, kal tak -> 1, is hafte -> 7). \
+null when they ask whether to sell or wait (aaj bechu ki ruku?), and null if not said.
 
 Return only the fields. Do not answer the question.""".replace("{crops}", _crop_words())
 
@@ -91,6 +92,9 @@ def parse_query(text: str) -> Slots:
     # pick out with two or more of its own words outvotes the model
     if rules.language in ("awadhi", "bhojpuri") and rules_parser.dialect_scores(text)[rules.language] >= 2:
         slots.language = rules.language
+    # a deadline takes waiting off the table, so only the rules' fixed phrases set it ("aaj hi bechna hai"); a model
+    # reading "today" into "aaj bechu ki ruku?" would drop the comparison the farmer asked for
+    slots.sell_within_days = rules.sell_within_days
     return slots
 
 

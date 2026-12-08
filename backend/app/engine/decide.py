@@ -122,6 +122,7 @@ def decide(con, slots, *, today: date, origin: dict | None = None, client=None, 
         "assumed": any(o["assumed"] for o in options) or not slots.vehicle,
         "vehicle_assumed": not slots.vehicle,
         "transport_x": slots.transport_x,          # set: transport is the farmer's own figure, not our estimate
+        "sell_within_days": slots.sell_within_days,   # the farmer must sell within this many days: no wait beyond it
         "distance_estimated": any(o["distance_how"] == "estimate" for o in options),
         "price_check": sell_at["unusual_price"],   # the recommended mandi's price looks out of line: verify first
         "price_class": sell_at["price_class"],     # the variety and grade every mandi was compared on
@@ -225,7 +226,10 @@ def outlook_at(con, slots, sell_at: dict, today: date, rule: dict, action: str =
                "hold_median_gain": round(econ["median_gain"]), "outlook_samples": out["n"],
                "outlook_pooled": out["pooled"]}
     if econ["p_win"] >= rule["min_hold_win_share"] and econ["median_gain"] >= min_gain:
-        action = econ["mode"]
+        if getattr(slots, "sell_within_days", None) is not None and slots.sell_within_days < out["horizon"]:
+            outlook["hold_ruled_out"] = True     # waiting would pay, but not within the farmer's own deadline
+        else:
+            action = econ["mode"]
     # the calendar runs on the same history when its horizon matches (it does with today's rules)
     outlook["calendar"] = calendar(con, slots, sell_at, today, action, out["horizon"],
                                    hist if hold_days == forecast.HORIZON else None)

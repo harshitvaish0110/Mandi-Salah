@@ -206,10 +206,26 @@ def parse(text: str) -> Slots:
     elif _has(low, ["bhav", "rate", "daam", "भाव", "रेट", "दाम"]):
         s.intent = "price"
 
-    if _has(low, ["aaj", "today", "आज"]):
-        s.sell_within_days = 0
-    elif _has(low, ["kal", "कल"]):
-        s.sell_within_days = 1
-    elif _has(low, ["hafte", "hafta", "week", "हफ्ते", "हफ़्ते", "हफ्ता"]):
-        s.sell_within_days = 7
+    s.sell_within_days = deadline(low)
     return s
+
+
+# A selling deadline only when the farmer must sell by then ("aaj hi bechna hai", "paise chahiye"); never when they ask
+# whether to sell or wait ("Aaj bechi ki ruki?", the Ask page's own example), which asks for exactly that comparison.
+MUST = ["aaj hi", "आज ही", "आजै", "आजे", "aaje", "bechna hai", "bechna padega", "bechna hoga", "turant bechna",
+        "jaldi bechna", "बेचना है", "बेचना पड़ेगा", "बेचना होगा", "तुरंत बेचना", "जल्दी बेचना", "बेचै का है", "बेचे का है",
+        "बेचे के बा", "बेचहीं के बा", "paise chahiye", "paisa chahiye", "पैसे चाहिए", "पैसा चाहिए", "must sell",
+        "have to sell", "need to sell", "need money"]
+WAIT = ["ruk", "ruku", "rukun", "ruki", "ruke", "rukna", "rukoon", "wait", "hold", "store", "cold", "रुक", "रुकूं",
+        "रुकूँ", "रुकें", "रुकी", "रुकीं", "रुकना", "रुकब", "रोकें", "कोल्ड", "स्टोर"]
+
+
+def deadline(low: str) -> int | None:
+    """Days within which the farmer must sell (0 today, 1 tomorrow, 7 this week), or None."""
+    if not _has(low, MUST) or _has(low, WAIT):
+        return None
+    if _has(low, ["kal", "कल", "काल्हि", "काल्ह", "tomorrow"]):
+        return 1
+    if _has(low, ["hafte", "hafta", "week", "हफ्ते", "हफ़्ते", "हफ्ता"]):
+        return 7
+    return 0

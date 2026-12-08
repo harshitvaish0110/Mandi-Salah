@@ -1015,6 +1015,17 @@ cd ..\frontend && npm run dev           # http://localhost:5173 (proxies /api to
   - Found on the way: test runs wrote question counts into the real Neon database (189 rows dated the tests' 2 Dec).
     `tests/conftest.py` now blanks `DATABASE_URL` for every test.
   - 246 tests.
+- [x] (9 Dec) **The farmer's selling deadline is respected** (from a pasted outside review; checked in the code
+  first). `sell_within_days` was parsed but never used, so "aaj hi bechna hai" could still get a 30-day hold. And the
+  parser set it for "Aaj bechi ki ruki?" too, the Ask page's own sell-or-wait question, so wiring it as it was would
+  have dropped the comparison that question asks for.
+  - `rules_parser.deadline`: only must-sell phrases set it ("aaj hi", "bechna hai", "paise chahiye", Awadhi बेचै का
+    है, Bhojpuri बेचे के बा); any wait word ("ruku", "रुकूँ", "cold store") means a comparison and no deadline.
+    The rules alone decide this field (`parse.parse_query`), as they already outvote the model on dialect.
+  - `decide.outlook_at`: waiting that would pay past the deadline is not advised (`hold_ruled_out`); the outlook
+    and odds still show, and the answer says why (`deadline_today/tomorrow/week`, four languages; Awadhi and
+    Bhojpuri not native-checked). The backtest sets no deadline, so the evidence is unchanged.
+  - 249 tests.
 - [ ] Next steps:
   - IVR history (5 Dec; all fixed and verified by real calls on 6 Dec, see the IVR item): the three `TWILIO_*` keys are on Render (set through the user's Chrome), and Render accepts a
     Twilio-signed step (200, the language menu). Twilio's 2026 trial refuses `Method` on the Calls API (400 "limited

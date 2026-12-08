@@ -100,6 +100,8 @@ def plan_parts(facts: dict) -> list[str]:
     """Which template keys make up this answer, in reading order."""
     no_answer = facts["action"] in NO_ANSWER
     parts = [] if facts["action"] == "msp_only" else [facts["action"] if no_answer else f"action_{facts['action']}"]
+    if facts.get("hold_ruled_out"):                    # waiting would have paid, past the farmer's deadline: say so
+        parts.append({0: "deadline_today", 1: "deadline_tomorrow"}.get(facts.get("sell_within_days"), "deadline_week"))
     if not no_answer:
         found = facts.get("variety_found")
         if found is not None:

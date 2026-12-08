@@ -60,6 +60,31 @@ def test_waiting_is_advised_only_when_past_seasons_say_it_pays(make):
     assert f["action"] == "sell_here" and f["hold_wins"] == 0
 
 
+def test_a_farmer_who_must_sell_today_is_never_told_to_wait(make):
+    from app.language import rules_parser
+    rising = make(lambda d: 1000 + 5 * doy(d))        # waiting won every past season (the test above: "store")
+    for text, days, key in [("40 quintal aloo lucknow aaj hi bechna hai", 0, "deadline_today"),
+                            ("मुझे कल तक बेचना है, 40 क्विंटल आलू", 1, "deadline_tomorrow"),
+                            ("hamre paas 40 kuntal aloo hai, is hafte bechna hai", 7, "deadline_week")]:
+        s = rules_parser.parse(text)
+        assert s.sell_within_days == days, text
+        f = decide_mod.decide(rising, s.model_copy(update={"vehicle": "tractor_trolley"}), today=ON, origin=NEAR,
+                              rule_overrides=WAIT6)
+        assert f["action"] == "sell_here" and f["hold_ruled_out"] and f["sell_on"] is None, text
+        assert f["hold_wins"] == 10 and f["p10"] is not None            # the outlook and its odds still show
+        r = compose.render(f, s.language)
+        assert key in r["parts"] and r["parts"].index(key) == 1, text   # right after the advice, it says why
+    # "sell today or wait?" asks for the comparison: no deadline, and waiting is still advised when it pays
+    for text in ("Hamre paas 40 kuntal aloo hai. Aaj bechi ki ruki?", "आज बेचूँ या रुकूँ, 40 क्विंटल आलू",
+                 "40 quintal aloo, cold store me rakhu ya aaj hi bechna hai?"):
+        s = rules_parser.parse(text)
+        assert s.sell_within_days is None, text
+        f = decide_mod.decide(rising, s.model_copy(update={"vehicle": "tractor_trolley"}), today=ON, origin=NEAR,
+                              rule_overrides=WAIT6)
+        assert f["action"] == "store" and not f.get("hold_ruled_out"), text
+    assert rules_parser.parse("kal ka bhav kya tha, 40 quintal aloo").sell_within_days is None   # "kal" alone: none
+
+
 def test_no_look_ahead_future_prices_cannot_change_a_past_decision(make):
     con = make(lambda d: 1000 + 5 * doy(d))
     s = Slots(crop="potato", quantity=40, vehicle="tractor_trolley")

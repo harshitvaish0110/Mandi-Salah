@@ -28,7 +28,7 @@ def test_devanagari_digits():
 def test_awadhi_romanized_from_the_deck():
     s = rules_parser.parse("Hamre paas 40 kuntal aloo hai. Aaj bechi ki ruki?")
     assert (s.language, s.crop, s.quantity, s.unit, s.intent, s.sell_within_days) == \
-           ("awadhi", "potato", 40, "qtl", "advice", 0)
+           ("awadhi", "potato", 40, "qtl", "advice", None)   # "sell today or wait?" asks to compare: no deadline
 
 
 def test_bhojpuri_devanagari():
