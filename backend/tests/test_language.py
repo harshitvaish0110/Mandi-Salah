@@ -127,6 +127,15 @@ def test_clear_dialect_markers_outrank_the_llms_language(monkeypatch):
     assert parse.parse_query("मेरे पास 40 क्विंटल आलू है, लखनऊ").language == "awadhi"   # no markers: the LLM's
 
 
+def test_plain_english_outranks_the_llms_hindi_but_hinglish_stays_hindi(monkeypatch):
+    from app.language import llm, parse
+    fake = {"language": "hi", "intent": "advice", "crop": "wheat", "variety": None, "quantity": 30,
+            "unit": "qtl", "village": None, "district": "Hardoi", "vehicle": None, "sell_within_days": None}
+    monkeypatch.setattr(llm, "structured", lambda *a, **k: fake)
+    assert parse.parse_query("I have 30 quintals of wheat in Hardoi, where should I sell it?").language == "en"
+    assert parse.parse_query("mera 30 quintal gehun hai hardoi, sell karu ya wait?").language == "hi"
+
+
 def test_gemini_or_grok_stands_in_when_there_is_no_claude_key(monkeypatch):
     import json
 

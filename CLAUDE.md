@@ -1026,6 +1026,11 @@ cd ..\frontend && npm run dev           # http://localhost:5173 (proxies /api to
     and odds still show, and the answer says why (`deadline_today/tomorrow/week`, four languages; Awadhi and
     Bhojpuri not native-checked). The backtest sets no deadline, so the evidence is unchanged.
   - 249 tests.
+- [x] (9 Dec) **English questions answered in English** (found by the full live check). gpt-oss labels plain English
+  "hi" ("I have 30 quintals of wheat in Hardoi, where should I sell it?" got a Hindi answer on every channel; the web
+  page sends no language with typed text). The rules' English call now outvotes the model, and the rules call English
+  only with two English words and no Roman Hindi ones (`rules_parser.HINGLISH`), so "mera gehun hai, sell karu ya
+  wait?" stays Hindi. None of the 184 eval texts in Hindi or a dialect reads as English. 250 tests.
 - [ ] Next steps:
   - IVR history (5 Dec; all fixed and verified by real calls on 6 Dec, see the IVR item): the three `TWILIO_*` keys are on Render (set through the user's Chrome), and Render accepts a
     Twilio-signed step (200, the language menu). Twilio's 2026 trial refuses `Method` on the Calls API (400 "limited

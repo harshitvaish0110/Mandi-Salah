@@ -26,6 +26,9 @@ MARKERS = {
                  "चाहीं", "chahin"],
 }
 ENGLISH = ["should", "sell", "wait", "my", "have", "today", "store", "the"]
+# Roman Hindi words: "mera aloo hai, sell karu ya wait?" is Hinglish, answered in Hindi, though it has 2 English words
+HINGLISH = ["hai", "ka", "ki", "ke", "mein", "mera", "mere", "meri", "karu", "karun", "kya", "ya", "aur", "se", "ko",
+            "nahi", "kahan", "bechu", "bechna", "ruku", "tak", "hoon", "kitna", "bhav", "paas"]
 # All 75 UP districts. The first Devanagari word is the name shown back to the farmer. Order matters (first match
 # wins): "kanpur dehat" before "kanpur", "rae bareli" before "bareli". Names that are also common words or village
 # names (basti, banda, mau, rampur...) come last, so a district named alongside them wins. Nukta and chandrabindu are
@@ -129,7 +132,7 @@ def detect_language(text: str) -> str:
     if scores[best] > 0:  # tie between dialects: prefer the one with more unique hits; fall back to Hindi
         return "hi"
     ascii_share = sum(c.isascii() for c in text) / max(len(text), 1)
-    if ascii_share > 0.9 and sum(t in ENGLISH for t in tokens) >= 2:
+    if ascii_share > 0.9 and sum(t in ENGLISH for t in tokens) >= 2 and not any(t in HINGLISH for t in tokens):
         return "en"
     return "hi"
 

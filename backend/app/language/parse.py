@@ -92,6 +92,10 @@ def parse_query(text: str) -> Slots:
     # pick out with two or more of its own words outvotes the model
     if rules.language in ("awadhi", "bhojpuri") and rules_parser.dialect_scores(text)[rules.language] >= 2:
         slots.language = rules.language
+    # gpt-oss calls plain English "hi" (9 Dec: "I have 30 quintals of wheat in Hardoi, where should I sell it?"); the
+    # rules say English only with two English words and no Roman Hindi ones
+    if rules.language == "en":
+        slots.language = "en"
     # a deadline takes waiting off the table, so only the rules' fixed phrases set it ("aaj hi bechna hai"); a model
     # reading "today" into "aaj bechu ki ruku?" would drop the comparison the farmer asked for
     slots.sell_within_days = rules.sell_within_days
