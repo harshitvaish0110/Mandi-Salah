@@ -11,7 +11,7 @@ from datetime import date, datetime, timedelta, timezone
 from statistics import median
 
 from .. import crops
-from . import forecast, geo, lookup, msp, rules, takehome, units
+from . import arrivals, forecast, geo, lookup, msp, rules, takehome, units, weather
 
 IST = timezone(timedelta(hours=5, minutes=30))
 RADIUS_KM = 100        # straight line; farther mandis are rarely worth the trip
@@ -24,7 +24,8 @@ def today_ist() -> date:
 
 
 def decide(con, slots, *, today: date, origin: dict | None = None, client=None, rule_overrides: dict | None = None,
-           baseline: str | None = None, weigh_msp: bool = True) -> dict:
+           baseline: str | None = None, weigh_msp: bool = True, check_weather: bool = False,
+           mandis_only: bool = False, full_load_qtl: float | None = None) -> dict:
     """slots must have crop and quantity. origin: {lat, lon, label, how}, else located from village/district.
     rule_overrides: trial values for the `decision` rules, used only by the backtest's calibration.
     baseline: the mandi every other is compared against (default: the nearest one), e.g. the mandi an official opened.
@@ -68,14 +69,18 @@ def decide(con, slots, *, today: date, origin: dict | None = None, client=None, 
     cands = [{**p, "modal_price": p["classes"][cls], "price_class": lookup.class_label(cls), "cls": cls}
              for p in cands if cls in p["classes"]]
     fleet, ch = fleet_for(slots), takehome.charges()
+
+    def quote(price, quantity, dist):
+        v = fleet[slots.vehicle] if slots.vehicle else min(
+            fleet.values(), key=lambda v: takehome.transport_cost(quantity, v, dist))
+        return {**takehome.net_take_home(price, quantity, v, dist, ch), "vehicle": v.key}
+
+    volumes = arrivals.compare(con, slots.crop, [p["market"] for p in cands], today, qty, slots.variety)
     options = []
     for p in cands:
         dist, how = km[p["market"]]
-        # no vehicle named: assume the cheapest one for this load and distance (flagged)
-        v = fleet[slots.vehicle] if slots.vehicle else min(
-            fleet.values(), key=lambda v: takehome.transport_cost(qty, v, dist))
-        options.append({**p, **takehome.net_take_home(p["modal_price"], qty, v, dist, ch),
-                        "distance_how": how, "vehicle": v.key})
+        options.append({**p, **quote(p["modal_price"], qty, dist),
+                        "distance_how": how, "arrivals": volumes[p["market"]]})
     # Agmarknet has occasional entry slips (e.g. common paddy at 1.7x its neighbours). Flag, don't drop: it's real data.
     # Gross slips first (against UP's median), so slips among the neighbours can't skew the nearby median.
     slip = lookup.slip_test(msp_info.get("has_msp", False), [p["classes"][cls] for p in prices if cls in p["classes"]])
@@ -84,6 +89,19 @@ def decide(con, slots, *, today: date, origin: dict | None = None, client=None, 
     for o in options:
         o["unusual_price"] = slip(o["modal_price"]) or (len(sound) >= 3 and abs(o["modal_price"] / mid - 1) > UNUSUAL)
     ranked = takehome.rank(options)
+    variety = variety_facts(slots, cls, bool(with_variety), in_reach)
+    if mandis_only:
+        best_full = None
+        for o in options:
+            if o["unusual_price"]:
+                continue
+            net = o["net_total"]
+            if full_load_qtl is not None and full_load_qtl != qty:
+                net = quote(o["modal_price"], full_load_qtl, o["road_km"])["net_total"]
+            if math.isfinite(net) and (best_full is None or net > best_full["net_total"]):
+                best_full = {"market": o["market"], "date": o["date"], "net_total": net}
+        return {**base, **variety, "options": sorted(ranked, key=lambda o: o["unusual_price"]),
+                "full_load_mandi": best_full}
     nearest = next((o for o in options if o["market"] == baseline), None) or min(options, key=lambda o: o["road_km"])
     # never send a farmer on a trip on a price that looks like a slip: a flagged mandi stays in the table, marked
     # "check this price", but is never the recommendation (the nearest mandi stays the baseline either way)
@@ -93,16 +111,29 @@ def decide(con, slots, *, today: date, origin: dict | None = None, client=None, 
     min_gain = rule["min_move_gain_rs_per_qtl"]
     move = best is not nearest and gain_q >= min_gain
     sell_at = best if move else nearest
-    action = "move" if move else "sell_here"
-
-    action, outlook = outlook_at(con, slots, sell_at, today, rule, action)
+    sale_action = "move" if move else "sell_here"
+    action, outlook = outlook_at(con, slots, sell_at, today, rule, sale_action)
     centre = msp_centre(msp_info, sell_at, nearest, qty, fleet, outlook, action, origin, slots) if weigh_msp else None
-    if centre and centre["gain_per_qtl"] >= rules.load("costs")["msp_centre"]["min_gain_rs_per_qtl"]:
+    centre_margin = rules.load("costs")["msp_centre"]["min_gain_rs_per_qtl"]
+    if centre and centre["gain_per_qtl"] >= centre_margin:
         action = "sell_msp"
-        if outlook.get("sell_on"):     # waiting had won, but the centre pays more today: sell this week, not later
-            outlook["sell_on"] = None
-            if outlook.get("calendar"):
-                outlook["calendar"]["sell_window"] = this_week(today)
+    elif check_weather and action in ("hold", "store"):
+        local = weather.forecast(client, origin, today)
+        effect = "none"
+        if local["status"] == "rain":
+            effect = {"exposed": "sell", "covered": "protected", None: "conditional"}[slots.storage_exposure]
+            if effect == "sell":
+                action = sale_action
+                if centre:
+                    # Compare the centre again without crediting the now-infeasible hold gain.
+                    centre = msp_centre(msp_info, sell_at, nearest, qty, fleet, outlook, action, origin, slots)
+                    if centre["gain_per_qtl"] >= centre_margin:
+                        action = "sell_msp"
+        outlook["hold_weather"] = {**local, "effect": effect}
+    if action not in ("hold", "store") and outlook.get("sell_on"):
+        outlook["sell_on"] = None
+        if outlook.get("calendar"):
+            outlook["calendar"]["sell_window"] = this_week(today)
     gap = msp_info["msp_rs_per_qtl"] - sell_at["modal_price"] if msp_info.get("has_msp") else 0
 
     return {
@@ -126,7 +157,7 @@ def decide(con, slots, *, today: date, origin: dict | None = None, client=None, 
         "distance_estimated": any(o["distance_how"] == "estimate" for o in options),
         "price_check": sell_at["unusual_price"],   # the recommended mandi's price looks out of line: verify first
         "price_class": sell_at["price_class"],     # the variety and grade every mandi was compared on
-        **variety_facts(slots, cls, bool(with_variety), in_reach),
+        **variety,
         "options": ranked,
         "fleet": {k: v.capacity_qtl for k, v in fleet.items()},   # quintals a trip, for the page's vehicle menu
     }

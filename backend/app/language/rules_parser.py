@@ -174,6 +174,27 @@ def several(s: Slots, low: str) -> None:
               for k, q, u in crop_loads if k != s.crop]
 
 
+def storage_exposure(text: str) -> str | None:
+    # Respond to descriptions of the harvested lot, not hypothetical storage options.
+    states = set()
+    for clause in re.split(r"[.,;।?!]", text):
+        if re.search(r"\b(if|maybe|might|should|could|would|not|isn't|isn’t|nahi|kya)\b|अगर|शायद|नहीं|क्या", clause):
+            continue
+        if re.match(r"\s*(?:is|are|was|were|does|do|can|will)\b", clause):
+            continue
+        # "The mandi is outside town" describes a place. Only accept "is/are" after a crop or lot.
+        clause = re.sub(r"\b([a-z]+) (?:is|are)\b", lambda m: "lot is" if
+                        m[1] in ("it", "they", "crop", "harvest", "lot", "produce", "grain", "bags", "load")
+                        or crops.find_crop(m[1]) else m[1], clause)
+        if re.search(r"\b(?:lot is|stored|kept|lying) (?:uncovered|exposed|outside|in the open)\b"
+                     r"|खुले में (?:रख[ाीे]|पड़[ाीे]|है)|\bkhule (?:mein|me) (?:rakh[aei]|pad[aei]|hai)\b", clause):
+            states.add("exposed")
+        if re.search(r"\b(?:lot is|stored|kept) (?:under cover|covered(?! (?:in|by) (?:snow|rain|mud))|indoors|in a shed)\b"
+                     r"|छत के नीचे (?:रख[ाीे]|है)|गोदाम में (?:रख[ाीे]|है)|\bdhak[ai] (?:hai|ba)\b", clause):
+            states.add("covered")
+    return states.pop() if len(states) == 1 else None
+
+
 def parse(text: str) -> Slots:
     raw = to_ascii_digits(text)
     low = _words_to_digits(raw.lower())
@@ -193,6 +214,7 @@ def parse(text: str) -> Slots:
             s.vehicle = veh
             break
 
+    s.storage_exposure = storage_exposure(low) if not s.also else None
     place = _plain(low)
     for name, words in _DISTRICT_WORDS.items():
         if _has(place, words):

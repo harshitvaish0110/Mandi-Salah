@@ -23,10 +23,11 @@ SLOT_SCHEMA = {
         "village": _nullable({"type": "string"}),
         "district": _nullable({"type": "string"}),
         "vehicle": _nullable({"type": "string", "enum": ["tractor_trolley", "pickup", "truck"]}),
+        "storage_exposure": _nullable({"type": "string", "enum": ["exposed", "covered"]}),
         "sell_within_days": _nullable({"type": "integer"}),
     },
     "required": ["language", "intent", "crop", "variety", "quantity", "unit", "village", "district", "vehicle",
-                 "sell_within_days"],
+                 "sell_within_days", "storage_exposure"],
     "additionalProperties": False,
 }
 
@@ -55,6 +56,8 @@ a district they named. null if not said.
 - vehicle: tractor/trolley -> tractor_trolley, pickup/tempo/chhota hathi -> pickup, truck -> truck. null if not said.
 - sell_within_days: only when they say they must sell by then (aaj hi bechna hai -> 0, kal tak -> 1, is hafte -> 7). \
 null when they ask whether to sell or wait (aaj bechu ki ruku?), and null if not said.
+- storage_exposure: only an explicit statement about the harvested lot of the primary crop. "exposed" means stored in the open, \
+"covered" means kept under cover. Questions, hypothetical storage or no information mean null.
 
 Return only the fields. Do not answer the question.""".replace("{crops}", _crop_words())
 
@@ -73,12 +76,13 @@ def parse_query(text: str) -> Slots:
             crops.commodities(slots.crop)):
         slots.crop = rules.crop
     # the dictionary-based matches are reliable; use them to fill gaps
-    for field in ("crop", "variety", "quantity", "unit", "district", "vehicle"):
+    for field in ("crop", "variety", "quantity", "unit", "district", "vehicle", "storage_exposure"):
         if getattr(slots, field) is None and getattr(rules, field) is not None:
             setattr(slots, field, getattr(rules, field))
     # several crops named: the model's one crop field can't hold them, so the dictionary's reading of which crop has
     # which load decides (rules_parser.several), and each other crop gets its own answer
     if rules.also:
+        slots.storage_exposure = None  # a free-text storage statement can refer to a different lot
         slots.crop, slots.variety, slots.quantity, slots.unit = rules.crop, rules.variety, rules.quantity, rules.unit
         slots.also = rules.also
     # a district the model gives but the words never name (gpt-oss-20b heard बलिया as Balrampur, 7 Dec) loses to

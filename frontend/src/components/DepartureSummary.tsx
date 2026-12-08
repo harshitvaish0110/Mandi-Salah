@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import type { Advice, Option } from '../lib/api'
-import { cropName, day, mandiName, num, rupees, useUi, vehicleName } from '../lib/i18n'
+import { cropName, day, mandiName, num, quintals, rupees, useUi, vehicleName } from '../lib/i18n'
+import { weatherSummary } from '../lib/holdWeather'
+import { compareArrivals } from '../lib/arrivals'
 import { useSpeaker } from '../lib/speech'
 
 type Destination = { name: string; km: number; url: string; est: boolean; approx: boolean }
@@ -19,13 +21,15 @@ export default function DepartureSummary({ advice, dest, selected }: {
   const qty = f.qty_qtl
   if (!qty || (!best && !centre)) return null
   const destination = dest?.name ?? (centre ? l('Government purchase centre · confirm location', 'सरकारी क्रय केंद्र · जगह की पुष्टि करें') : mandiName(best!.market, lang, advice.names_hi))
-  const q = num(qty)
+  const q = quintals(qty)
+  const arrivals = compareArrivals(centre ? undefined : best?.arrivals, qty, lang)
   const title = l('Before you leave', 'निकलने से पहले')
-  const when = f.action === 'hold' || f.action === 'store' ? l(`Plan for after ${num(f.hold_days ?? 14)} days. Recheck before departure.`, `${num(f.hold_days ?? 14)} दिन बाद की योजना है। निकलने से पहले दोबारा जाँचें।`) : null
+  const when = (f.action === 'hold' || f.action === 'store') && f.hold_weather?.effect !== 'conditional' ? l(`Plan for after ${num(f.hold_days ?? 14)} days. Recheck before departure.`, `${num(f.hold_days ?? 14)} दिन बाद की योजना है। निकलने से पहले दोबारा जाँचें।`) : null
   const rows = [
     [l('Advice date', 'सलाह की तारीख़'), day(f.today, lang, true)],
     [l('Crop and load', 'फ़सल और मात्रा'), cropName(f.crop, lang) + ' · ' + q + l(' qtl', ' क्विंटल')],
     [l('Destination', 'मंज़िल'), destination],
+    ...(arrivals ? [[l('Load and arrivals', 'माल और आवक'), [arrivals.summary, arrivals.evidence].filter(Boolean).join(' · ')]] : []),
     ...(dest ? [[l('Distance', 'दूरी'), num(dest.km) + l(' km', ' किमी') + (dest.est ? l(' (estimate)', ' (अनुमान)') : '')]] : []),
     ...(!centre && best ? [
       [l('Vehicle and trips', 'गाड़ी और फेरे'), vehicleName(best.vehicle, lang) + ' · ' + num(best.trips) + l(' trip(s)', ' फेरे')],
@@ -42,7 +46,9 @@ export default function DepartureSummary({ advice, dest, selected }: {
     [l('Estimated take-home at quoted basis', 'दर्ज दर से अनुमानित कमाई'), rupees(selected?.net ?? (centre ? centre.net_per_qtl * qty : best!.net_total))],
   ]
   const checks = [
+    arrivals?.warning,
     when,
+    f.hold_weather && `${weatherSummary(f.hold_weather, lang)} (${f.hold_weather.source})`,
     centre ? l('Confirm the purchase centre, registration, documents and quality requirements before travelling.', 'निकलने से पहले केंद्र, पंजीकरण, ज़रूरी कागज़ और गुणवत्ता की शर्तें जाँचें।')
       : l('Ask the mandi for the price it will pay for your variety and grade.', 'अपनी किस्म और ग्रेड का भाव मंडी से पूछें।'),
     l('Confirm the fare for the full load with the transporter.', 'पूरे माल का भाड़ा गाड़ी वाले से पक्का करें।'),

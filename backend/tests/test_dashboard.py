@@ -66,10 +66,12 @@ def test_arrival_season_and_mandis_that_usually_surge_now(tmp_path):
         for week in range(1, 53):
             monday = date.fromisocalendar(year, week, 1).isoformat()
             rows.append((monday, "Surge APMC", None, "Potato", 50.0 if 48 <= week <= 51 else 10.0, "t", "ceda", "t"))
+    rows.append(("2026-11-23", "Surge APMC", None, "Potato", 9000, "quintal", "enam", "t"))
     con.executemany("INSERT INTO quantities VALUES (?, ?, ?, ?, ?, ?, ?, ?)", rows)
     a = dashboard.arrivals(con, date(2026, 11, 23))["potato"]          # ISO week 48
     assert a["this_week"] == 48 and a["surge_weeks"] == [48, 49, 50, 51]
     assert a["next4_rel"] == 5.0 and a["hot_mandis"] == [{"market": "Surge APMC", "ratio": 5.0}]
+    assert a["history"][-1] == date.fromisocalendar(2023, 52, 1).isoformat()
     assert "paddy" not in dashboard.arrivals(con, date(2026, 11, 23))   # no paddy history: no panel, no guess
 
 

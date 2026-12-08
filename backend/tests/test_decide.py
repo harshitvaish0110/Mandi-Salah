@@ -94,6 +94,119 @@ def test_sells_at_nearest_when_the_gain_is_below_the_threshold(con, roads):
     assert (f["action"], f["best_mandi"], f["gain_per_qtl"]) == ("sell_here", "Near APMC", 0)
 
 
+def test_remaining_mandis_reprices_saved_plan_without_changing_it(con, roads, tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app import main
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "db_path", tmp_path / "t.db")
+    monkeypatch.setattr(main, "today_ist", lambda: TODAY)
+    api = TestClient(main.app)
+    ask = {"crop": "potato", "unit": "tonne", "quantity": 8, "vehicle": "tractor_trolley", "transport_x": 2}
+    original = api.post("/api/ask", json={"slots": ask, "lang": "en", **NEAR}).json()
+    opts = original["facts"]["options"]
+    assert [(o["market"], o["trips"]) for o in opts] == [("Far APMC", 2), ("Near APMC", 2)]
+    path = f"/api/answer/{original['id']}/remaining-mandis"
+    # A newer quote is used for the remaining load. Its smaller margin cannot cover the trip to Far.
+    db.upsert_prices(con, [price("Near APMC", "Lucknow", TODAY, 1350)])
+    monkeypatch.setattr(decide_mod, "outlook_at", lambda *a, **kw: pytest.fail("unexpected hold forecast"))
+    response = api.post(path, json={"quantity_qtl": 7.5})
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result["quantity_qtl"] == 7.5 and result["today"] == TODAY.isoformat()
+    assert result["compared"] == original["facts"]["compared"] and result["variety_found"] is None
+    near, far = result["options"]
+    assert [near["market"], far["market"]] == ["Near APMC", "Far APMC"]
+    assert {near["market"], far["market"]} == result["names_hi"].keys()
+    assert near["date"] == TODAY.isoformat() and near["source"] == "datagov" and near["vehicle"] == "tractor_trolley"
+    assert (near["trips"], near["gross"], near["transport"], near["commission"], near["handling"], near["net_total"]) == (
+        1, 10125, 1720, 202.5, 75, 8127.5)
+    assert far["transport"] == 3400 and far["net_total"] == 6815
+    # Far still wins the 80-qtl sale: 112,000 gross - 2 trips at 3,400 - 2,240 commission - 800 handling.
+    assert result["full_load_mandi"] == {"market": "Far APMC", "date": far["date"], "net_total": 102160}
+    assert api.get(f"/api/answer/{original['id']}").json()["facts"] == original["facts"]
+    assert con.execute("SELECT count(*) FROM advice_log").fetchone()[0] == 1
+
+    db.upsert_prices(con, [price("Near APMC", "Lucknow", TODAY, 1450)])
+    full = api.post(path, json={"quantity_qtl": 80}).json()
+    assert full["full_load_mandi"] == {"market": "Near APMC", "date": TODAY.isoformat(), "net_total": 109440}
+    assert full["full_load_mandi"]["net_total"] == full["options"][0]["net_total"]
+
+    for qty in (0, -1, 80.01, 1e-320, "Infinity", "NaN"):
+        assert api.post(path, json={"quantity_qtl": qty}).status_code == 422
+    assert api.post(path, content='{"quantity_qtl":1e309}', headers={"content-type": "application/json"}).status_code == 422
+    assert api.post("/api/answer/missing/remaining-mandis", json={"quantity_qtl": 1}).status_code == 404
+    con.execute("INSERT INTO advice_log (id, ts, recommendation_json) VALUES (?, ?, ?)",
+                ("facts-only", db.now_utc(), '{"facts": {}}'))
+    con.commit()
+    assert api.post("/api/answer/facts-only/remaining-mandis", json={"quantity_qtl": 1}).status_code == 404
+    # Keep anomalous prices visible below ordinary offers, even when they yield a higher net.
+    con.execute("UPDATE mandis SET lat=26.90, lon=81.00 WHERE name='Agra APMC'")
+    db.upsert_prices(con, [price("Far APMC", "Barabanki", TODAY, 20000), price("Agra APMC", "Agra", TODAY, 1350)])
+    result = api.post(path, json={"quantity_qtl": 0.25}).json()
+    ordinary, _, flagged = result["options"]
+    assert ordinary["market"] == "Near APMC" and not ordinary["unusual_price"]
+    assert flagged["market"] == "Far APMC" and flagged["unusual_price"] and flagged["net_total"] > ordinary["net_total"]
+    assert result["full_load_mandi"] == full["full_load_mandi"]
+    monkeypatch.setattr(lookup, "slip_test", lambda *args: lambda price: True)
+    flagged_result = api.post(path, json={"quantity_qtl": 0.001}).json()
+    flagged_rows = flagged_result["options"]
+    assert len(flagged_rows) == 3 and all(o["unusual_price"] for o in flagged_rows)
+    assert flagged_result["full_load_mandi"] is None
+    monkeypatch.setattr(main, "today_ist", lambda: TODAY + timedelta(days=30))
+    no_prices = api.post(path, json={"quantity_qtl": 1}).json()
+    assert no_prices["options"] == [] and no_prices["full_load_mandi"] is None
+    monkeypatch.setattr(geo, "locate", lambda *args, **kwargs: None)
+    con.execute("INSERT INTO advice_log (id, ts, slots_json, recommendation_json) VALUES (?, ?, ?, ?)",
+                ("no-place", db.now_utc(), Slots(**ask).model_dump_json(),
+                 '{"answer": {}, "facts": {"qty_qtl": 80, "origin": null}}'))
+    con.commit()
+    without_place = api.post("/api/answer/no-place/remaining-mandis", json={"quantity_qtl": 1}).json()
+    assert without_place["options"] == [] and without_place["reason"] == "no_location"
+    assert without_place["full_load_mandi"] is None
+
+
+def test_full_load_quote_selects_its_own_vehicle_and_can_report_a_loss(con, roads):
+    slots = Slots(crop="potato", quantity=5, unit="qtl")
+    result = decide_mod.decide(con, slots, today=TODAY, origin=NEAR, mandis_only=True, full_load_qtl=80)
+    assert (result["options"][0]["market"], result["options"][0]["vehicle"]) == ("Near APMC", "pickup")
+    # One truck to Far costs 2,850 for 80 qtl. Six pickup trips would cost 6,240.
+    assert result["full_load_mandi"] == {"market": "Far APMC", "date": "2026-11-30", "net_total": 106110}
+    small = slots.model_copy(update={"quantity": 0.1})
+    result = decide_mod.decide(con, small, today=TODAY, origin=NEAR, mandis_only=True, full_load_qtl=0.2)
+    assert result["full_load_mandi"] == {"market": "Near APMC", "date": "2026-12-01", "net_total": -283.2}
+
+
+def test_farmer_can_compare_a_load_against_each_mandis_reported_arrivals(con, roads, tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app import main, market_plan, whatsapp
+    from app.config import settings
+
+    con.executemany("INSERT INTO quantities VALUES (?, ?, NULL, 'Potato', ?, 'quintal', 'enam', 't')",
+                    [(str(TODAY - timedelta(days=i)), market, qtl) for i in (1, 2, 3)
+                     for market, qtl in (("Near APMC", 70), ("Far APMC", 25))])
+    con.commit()
+    monkeypatch.setattr(settings, "db_path", tmp_path / "t.db")
+    monkeypatch.setattr(main, "today_ist", lambda: TODAY)
+    monkeypatch.setattr(market_plan, "today_ist", lambda: TODAY)
+    api = TestClient(main.app)
+    load = {"crop": "potato", "quantity": 4, "unit": "tonne", "vehicle": "tractor_trolley"}
+    advice = api.post("/api/ask", json={"slots": load, "lang": "en", **NEAR}).json()
+    assert advice["facts"]["qty_qtl"] == 40 and advice["facts"]["best_mandi"] == "Far APMC"
+    options = advice["facts"]["options"]
+    assert [(o["market"], o["arrivals"]["typical_qtl"], o["arrivals"]["above_typical"]) for o in options] == [
+        ("Far APMC", 25, True), ("Near APMC", 70, False)]
+    assert api.get(f"/api/answer/{advice['id']}").json()["facts"]["options"] == options
+    for lang in compose.LANGS:
+        spoken = compose.render(advice["facts"] | {"price_date": date.fromisoformat(advice["facts"]["price_date"])}, lang)
+        warning = spoken["part_texts"][spoken["parts"].index("large_load")]
+        assert warning in whatsapp.answer_text(advice["id"], {**advice, "answer": spoken}, sms=True)
+    smaller = api.post("/api/market-plan", json={**load, "quantity": 2.5, **NEAR}).json()["facts"]
+    assert [o["arrivals"]["above_typical"] for o in smaller["options"]] == [False, False]
+
+
 def test_one_more_trip_when_the_load_outgrows_the_vehicle(con, roads):
     """The answer page's load and vehicle menu: 45 qtl on a 40-qtl trolley is two trips, and the gain shrinks."""
     s = Slots(crop="potato", quantity=45, unit="qtl", vehicle="tractor_trolley")

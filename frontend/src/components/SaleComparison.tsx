@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import type { Advice, Option } from '../lib/api'
-import { cropName, day, mandiName, num, rupees, useUi } from '../lib/i18n'
+import { cropName, day, mandiName, num, quintals, rupees, useUi } from '../lib/i18n'
 import { breakEven, emptyQuote, marketScenario, pickupScenario, type MarketQuote, type PickupQuote } from '../lib/saleComparison'
 import DepartureSummary from './DepartureSummary'
+import ArrivalComparison from './ArrivalComparison'
 import { directions, atDistrictCentre } from '../lib/directions'
 
 function MoneyField({ label, value, onChange, placeholder, min = 0 }: {
@@ -67,7 +68,7 @@ export default function SaleComparison({ advice }: { advice: Advice }) {
   ]
   return <section id="compare-sales" tabIndex={-1} className="min-w-0 py-3" aria-labelledby="compare-sales-heading">
     <h2 className="h-sec" id="compare-sales-heading">{l('Compare your selling options', 'बेचने के विकल्पों की तुलना')}</h2>
-    <p>{cropName(f.crop, lang)} · {num(qty)} {qtl}{f.compared && ' · ' + f.compared[lang]}</p>
+    <p>{cropName(f.crop, lang)} · {quintals(qty)} {qtl}{f.compared && ' · ' + f.compared[lang]}</p>
     <div className="sale-pair my-3 grid gap-3 sm:grid-cols-2">
       <label className="grid min-w-0 content-start gap-1 text-sm font-bold">{l('Mandi to check', 'जिस मंडी का हिसाब देखें')}
         <select className="field" value={one.market} onChange={e => {
@@ -105,7 +106,7 @@ export default function SaleComparison({ advice }: { advice: Advice }) {
     </fieldset>}
 
     <details className="quote-panel my-3 min-w-0 border-y border-lane py-2">
-      <summary className="min-h-11 cursor-pointer content-center font-bold">{l('Enter a confirmed mandi price or fare', 'मंडी का पक्का भाव या भाड़ा भरें')}</summary>
+      <summary className="min-h-11 cursor-pointer content-center font-bold">{l('Compare a mandi price or fare for the whole load', 'पूरे माल के लिए मंडी के भाव या भाड़े की तुलना करें')}</summary>
       <p>{m(one)} · {num(one.trips)} {l('trip(s)', 'फेरे')}. {l('Your figures apply to this comparison only.', 'आपकी बताई रकम सिर्फ़ इस तुलना में लगेगी।')}</p>
       <div className="sale-pair my-3 grid gap-3 sm:grid-cols-2">
         {one.gross != null && one.commission != null && one.handling != null &&
@@ -125,7 +126,13 @@ export default function SaleComparison({ advice }: { advice: Advice }) {
     <table className="tbl my-4 table-fixed [&_th]:whitespace-normal [&_td]:break-words">
       <caption className="sr-only">{l('Estimated sale comparison for the same load', 'एक ही माल की अनुमानित तुलना')}</caption>
       <thead><tr><th scope="col">{l('For your load', 'आपके माल पर')}</th><th scope="col">{m(one)}</th><th scope="col">{rival}</th></tr></thead>
-      <tbody>{fields.map(([label, x, y]) => <tr key={label}><th scope="row">{label}</th><td>{x}</td><td>{y}</td></tr>)}</tbody>
+      <tbody>{fields.map(([label, x, y]) => <tr key={label}><th scope="row">{label}</th><td>{x}</td><td>{y}</td></tr>)}
+        {(one.arrivals !== undefined || other?.arrivals !== undefined) && <tr>
+          <th scope="row">{l('Load and arrivals', 'माल और आवक')}</th>
+          <td><ArrivalComparison arrivals={one.arrivals} qty={qty} planLink /></td>
+          <td>{other ? <ArrivalComparison arrivals={other.arrivals} qty={qty} planLink /> : '—'}</td>
+        </tr>}
+      </tbody>
     </table>
     {isCentre && <p>{l('Centre estimate includes the published allowance where applicable. Confirm registration, quality and acceptance before travelling.', 'लागू भत्ता केंद्र की अनुमानित रकम में शामिल है। निकलने से पहले पंजीकरण, गुणवत्ता और ख़रीद की पुष्टि करें।')}</p>}
     {other && one.date !== other.date && <p className="my-2 font-semibold text-caution">{l('These mandis reported on different dates. Confirm both prices before leaving.', 'दोनों मंडियों ने अलग तारीख़ के भाव भेजे। निकलने से पहले दोनों के भाव पूछें।')}</p>}

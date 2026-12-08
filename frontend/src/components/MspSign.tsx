@@ -3,7 +3,7 @@
 // sell there. Government information always wears this blue.
 import type { ReactNode } from 'react'
 import type { Facts } from '../lib/api'
-import { cropName, day, mandiName, num, rupees, type UiLang } from '../lib/i18n'
+import { cropName, day, mandiName, num, quintals, rupees, type UiLang } from '../lib/i18n'
 import DetailSection from './DetailSection'
 import { Icon, Plate, Sign, directionsUrl } from './ui'
 
@@ -108,8 +108,8 @@ export default function MspSign({ f, lang, namesHi }: { f: Facts; lang: UiLang; 
       {c && (
         <p className="mt-2">
           {c.gain_per_qtl > 0
-            ? (hi ? <>केंद्र पर {b(`${rupees(c.gain_per_qtl)} प्रति क्विंटल ज़्यादा`)}: आपके {num(f.qty_qtl ?? 0)} क्विंटल पर लगभग {b(rupees(c.gain_total))}।</>
-              : <>The centre pays {b(`${rupees(c.gain_per_qtl)} more a quintal`)}: about {b(rupees(c.gain_total))} on your {num(f.qty_qtl ?? 0)} quintals.</>)
+            ? (hi ? <>केंद्र पर {b(`${rupees(c.gain_per_qtl)} प्रति क्विंटल ज़्यादा`)}: आपके {quintals(f.qty_qtl ?? 0)} क्विंटल पर लगभग {b(rupees(c.gain_total))}।</>
+              : <>The centre pays {b(`${rupees(c.gain_per_qtl)} more a quintal`)}: about {b(rupees(c.gain_total))} on your {quintals(f.qty_qtl ?? 0)} quintals.</>)
             : (hi ? <>मंडी में {b(`${rupees(-c.gain_per_qtl)} प्रति क्विंटल ज़्यादा`)} मिल रहा है, इसलिए अभी मंडी बेहतर है।</>
               : <>The mandi pays {b(`${rupees(-c.gain_per_qtl)} more a quintal`)}, so the mandi is better right now.</>)}
         </p>

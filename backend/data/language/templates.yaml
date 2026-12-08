@@ -2,6 +2,14 @@
 # (The wa_ prompts carry no engine number; the 40 in their example question is only an example.)
 # reviewed: true once a native speaker has checked the wording (Awadhi and Bhojpuri: reviewed by the team, 7 Dec 2026).
 hi:
+  large_load: "{best_mandi} में {arrival_product} की हाल की सामान्य दैनिक आवक से आपका माल ज़्यादा है। निकलने से पहले खरीदार से मात्रा पक्की कर लें।"
+  action_conditional_hold: "{hold_days} दिन तभी रुकें जब माल सूखा रख सकें। {weather_source} के अनुसार {risk_date} को बारिश का अनुमान है।"
+  action_conditional_store: "{hold_days} दिन तभी रुकें जब माल सूखा कोल्ड स्टोर पहुँचा सकें। {weather_source} के अनुसार {risk_date} को बारिश का अनुमान है।"
+  weather_sell: "{weather_source} के अनुसार {risk_date} को बारिश का अनुमान है। खुले में रखे माल के लिए रुकने की जगह बिक्री चुनी गई है।"
+  weather_protected: "{weather_source} के अनुसार {risk_date} को बारिश का अनुमान है। माल ढका रखें, लदाई के समय भी।"
+  weather_clear: "{weather_source} के अनुसार {weather_end} तक बारिश का अनुमान भंडारण की चेतावनी के स्तर से कम है। उसके बाद मौसम फिर जाँचें।"
+  weather_unavailable: "स्थानीय मौसम का अनुमान उपलब्ध नहीं है। रुकने से पहले मौसम जाँचें।"
+  outlook_history: "पुराने भाव के अनुसार {hold_days} दिन बाद {best_mandi} में भाव {p10} से {p90} रह सकता है। {hold_cost} प्रति क्विंटल ख़र्च काटकर रुकना {out_of} में से करीब {hold_wins} बार फ़ायदेमंद रहा। इसमें मौसम से होने वाला नुकसान शामिल नहीं है।"
   reviewed: false
   action_move: "{best_mandi} मंडी में इस हफ़्ते बेचें। भाड़ा और मंडी ख़र्च काटकर {compare_mandi} से {gain_per_qtl} प्रति क्विंटल ज़्यादा मिलेगा, आपके माल पर लगभग {gain_total}।"
   action_sell_here: "इस हफ़्ते {best_mandi} मंडी में बेचें। भाड़ा और मंडी ख़र्च काटकर यहीं सबसे ज़्यादा बचत है।"
@@ -82,6 +90,14 @@ hi:
   ivr_call_failed: "अभी फ़ोन नहीं लग पाया। कृपया यहीं SMS पर अपना सवाल लिखें।"
 
 awadhi:
+  large_load: "{best_mandi} मा हाल मा रोज जेतना {arrival_product} आवत रहा, ओसे तोहार माल जादा है। चलै से पहिले खरीदार से पूछ लेउ कि उ पूरा माल लेई।"
+  action_conditional_hold: "{hold_days} दिन तबै रुकौ जब माल सूखा राखि सकौ। {weather_source} के हिसाब से {risk_date} का बरखा कै आसार है।"
+  action_conditional_store: "{hold_days} दिन तबै रुकौ जब माल सूखा कोल्ड स्टोर पहुँचाइ सकौ। {weather_source} के हिसाब से {risk_date} का बरखा कै आसार है।"
+  weather_sell: "{weather_source} के हिसाब से {risk_date} का बरखा कै आसार है। माल खुले मा है, एहसे रोकै के बजाय बेचै कै सलाह है।"
+  weather_protected: "{weather_source} के हिसाब से {risk_date} का बरखा कै आसार है। लदाई कै बखतौ माल ढाँपि कै राखौ।"
+  weather_clear: "{weather_source} के हिसाब से {weather_end} तक बरखा कै अनुमान चेतावनी वाली हद से कम है। ओकरे बाद मौसम फेर देखौ।"
+  weather_unavailable: "इहाँ कै मौसम कै अनुमान नाहीं मिला। रुकै से पहिले मौसम देखि लेऔ।"
+  outlook_history: "पुराने भाव से {hold_days} दिन बाद {best_mandi} मा {p10} से {p90} का अंदाजा है। {hold_cost} फी कुंतल खरचा काट के {out_of} मा करीब {hold_wins} दाईं फायदा भवा। बरखा से नुकसान एहमा नाहीं जुड़ा।"
   reviewed: true
   action_move: "{best_mandi} मंडी मा ई हफ्ता बेचौ। भाड़ा अउर मंडी खरचा काटि कै {compare_mandi} से {gain_per_qtl} फी कुंतल जादा मिली, तोहरे माल पै करीब {gain_total}।"
   action_sell_here: "ई हफ्ता {best_mandi} मंडी मा बेचौ। भाड़ा अउर खरचा काटि कै इहीं सबसे जादा बचत है।"
@@ -156,6 +172,14 @@ awadhi:
   ivr_bye: "धन्यवाद। मंडी सलाह।"
 
 bhojpuri:
+  large_load: "{best_mandi} में हाल में रोज जेतना {arrival_product} आवत रहे, ओहसे रउआ माल बेसी बा। निकले से पहिले खरीददार से पूछ लीं कि ऊ पूरा माल लीहें।"
+  action_conditional_hold: "{hold_days} दिन तबे रुकीं जब माल सूखा राख सकीं। {weather_source} के हिसाब से {risk_date} के बरखा के आसार बा।"
+  action_conditional_store: "{hold_days} दिन तबे रुकीं जब माल सूखा कोल्ड स्टोर पहुँचा सकीं। {weather_source} के हिसाब से {risk_date} के बरखा के आसार बा।"
+  weather_sell: "{weather_source} के हिसाब से {risk_date} के बरखा के आसार बा। माल खुला में बा, एही से रोके के बजाय बेचे के सलाह बा।"
+  weather_protected: "{weather_source} के हिसाब से {risk_date} के बरखा के आसार बा। लदाई के बखतो माल ढँक के राखीं।"
+  weather_clear: "{weather_source} के हिसाब से {weather_end} ले बरखा के अनुमान चेतावनी वाली हद से कम बा। ओकरा बाद मौसम फेर देखीं।"
+  weather_unavailable: "एहिजा के मौसम के अनुमान ना मिलल। रुके से पहिले मौसम देख लीं।"
+  outlook_history: "पुरान भाव से {hold_days} दिन बाद {best_mandi} में {p10} से {p90} के अंदाजा बा। {hold_cost} प्रति क्विंटल खरचा काट के {out_of} में करीब {hold_wins} बेर फायदा भइल। बरखा से नुकसान एहमें नइखे जुड़ल।"
   reviewed: true
   action_move: "एह हफ्ता {best_mandi} मंडी में बेचीं। भाड़ा आ मंडी के खरचा काट के {compare_mandi} से {gain_per_qtl} प्रति क्विंटल बेसी मिली, रउआ माल पर करीब {gain_total}।"
   action_sell_here: "एह हफ्ता {best_mandi} मंडी में बेचीं। भाड़ा आ खरचा काट के इहे सबसे बेसी बचत बा।"
@@ -230,6 +254,14 @@ bhojpuri:
   ivr_bye: "धन्यवाद। मंडी सलाह।"
 
 en:
+  large_load: "Your load exceeds the typical daily arrivals of {arrival_product} recently reported at {best_mandi}. Confirm a buyer for the whole load before travelling."
+  action_conditional_hold: "Hold for {hold_days} days only if you can keep the crop dry. {weather_source} forecasts rain for {risk_date}."
+  action_conditional_store: "Use cold storage for {hold_days} days only if you can get the crop there dry. {weather_source} forecasts rain for {risk_date}."
+  weather_sell: "{weather_source} forecasts rain for {risk_date}. Selling avoids keeping this load exposed while waiting."
+  weather_protected: "{weather_source} forecasts rain for {risk_date}. Keep the crop under cover during storage and loading."
+  weather_clear: "{weather_source} forecasts daily rain below the storage alert threshold through {weather_end}. Check again after that."
+  weather_unavailable: "The local forecast is unavailable. Check the weather before holding the crop."
+  outlook_history: "Past prices suggest {p10} to {p90} at {best_mandi} after {hold_days} days. After estimated holding costs of {hold_cost} a quintal, waiting paid off about {hold_wins} times in {out_of}. These figures exclude weather damage."
   reviewed: true
   action_move: "Sell at {best_mandi} this week. After transport and mandi charges you get {gain_per_qtl} a quintal more than at {compare_mandi}: about {gain_total} on your load."
   action_sell_here: "Sell at {best_mandi} this week. After transport and charges it pays you the most."

@@ -172,7 +172,7 @@ An advisor that tells a UP farmer **whether to sell today, wait, store, or take 
 - **upmandiparishad.in** — the `.in` domain is **compromised** (serves a gambling page). Not a source.
 - **upag.gov.in** (Govt of India Unified Portal for Agricultural Statistics) — real, but a heavy login-oriented React
   SPA that ultimately draws on the same Agmarknet data; data.gov.in already gives us the mandi rows. Backup only.
-- **enam.gov.in** — e-NAM trade dashboard (JSF app); only ~125 UP mandis, different (trade) data. Not needed.
+- **enam.gov.in** — e-NAM trade dashboard (JSF app); only ~125 UP mandis, different (trade) data. Not needed for prices; its public trade report gives platform arrivals (9 Dec, `collectors/enam.py`).
 
 **History for the backtest and forecast: Ashoka CEDA Agri Market Data API**
 - Base: `https://api.ceda.ashoka.edu.in/v1/agmarknet`. Auth: `Authorization: Bearer <CEDA_API_KEY>`.
@@ -1031,6 +1031,30 @@ cd ..\frontend && npm run dev           # http://localhost:5173 (proxies /api to
   page sends no language with typed text). The rules' English call now outvotes the model, and the rules call English
   only with two English words and no Roman Hindi ones (`rules_parser.HINGLISH`), so "mera gehun hai, sell karu ya
   wait?" stays Hindi. None of the 184 eval texts in Hindi or a dialect reads as English. 250 tests.
+- [x] (9 Dec) **Weather before a hold, arrivals beside the load, buyer agreements** (PR #60 by a teammate, reviewed
+  and fixed before merging):
+  - **Rain check** (`engine/weather.py`): only when the engine advises hold or store, Open-Meteo's 3-day rain at the
+    farmer's point rounded to 0.1° (2 s timeout, cached an hour). Any day ≥ 10 mm (a product threshold, not an official
+    one): a load said to be in the open (`Slots.storage_exposure`, from the words or a button on the page) is sold
+    instead, a covered one keeps the hold, unknown cover gets "wait only if you can keep it dry". The backtest never
+    checks the weather (`check_weather=False`), so the evidence is unchanged.
+  - **Arrivals** (`engine/arrivals.py`): each mandi row compares the load with the median of at least 3 reported days
+    of the last 14 (latest at most 7 days old) from one source. A load above it adds "confirm a buyer for the whole
+    load" (`large_load`). Sources: UP Krishi Vipran's public centre report (Barabanki, Lucknow, Safdarganj only;
+    `collectors/up_arrivals.py`) and e-NAM's public trade report (`collectors/enam.py`), both pulled by
+    `collect_daily.cmd` after the prices (a failure never stops the publish). The dashboard's arrival season stays
+    CEDA only. Figures are as the portal publishes them (Safdarganj reports a flat 100 quintals most days).
+  - **Buyer agreements** on the answer page ("Agreed with a buyer? Plan the rest"): each buyer's quantity, price and
+    costs, kept in the browser only; the rest of the load is priced at every mandi (`POST
+    /api/answer/{id}/remaining-mandis`, `decide(mandis_only=True)`), against the whole load at the best mandi.
+  - Answers with a weather or large-load sentence are never reworded by the LLM and show "wording not yet reviewed":
+    the new Awadhi and Bhojpuri sentences are not native-checked.
+  - **Fixed in review:** the buyer panel opened in full (₹0 totals and an empty form) on every answer; it is now a
+    collapsed section like the others, and the arrivals warning's link opens it. Amounts with paise showed one
+    decimal (₹85,859.2). The mandi table no longer repeats "arrivals unavailable" on every row (most mandis report
+    none). In chat, a rain word skipped the topic picker even when the answer had no forecast, so "why this mandi?"
+    with "barish" in it got the helpline.
+  - 310 backend tests (1 skipped) and 28 frontend tests.
 - [ ] Next steps:
   - IVR history (5 Dec; all fixed and verified by real calls on 6 Dec, see the IVR item): the three `TWILIO_*` keys are on Render (set through the user's Chrome), and Render accepts a
     Twilio-signed step (200, the language menu). Twilio's 2026 trial refuses `Method` on the Calls API (400 "limited

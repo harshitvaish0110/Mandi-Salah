@@ -15,6 +15,17 @@ SECRET = "test-app-secret"
 PHONE = "919800000001"
 
 
+def test_storage_exposure_belongs_to_one_lot_and_can_be_corrected():
+    from app.language import followup, rules_parser
+
+    old = rules_parser.parse("My paddy is exposed")
+    new = rules_parser.parse("It is under cover")
+    assert followup.changes(old, new) == ["storage_exposure"]
+    assert whatsapp.merge(old, new).storage_exposure == "covered"
+    assert whatsapp.merge(old, rules_parser.parse("40 quintals")).storage_exposure == "exposed"
+    assert whatsapp.merge(old, rules_parser.parse("potato")).storage_exposure is None
+
+
 @pytest.fixture
 def api(con, roads, monkeypatch, tmp_path):  # noqa: F811
     monkeypatch.setattr(settings, "db_path", tmp_path / "t.db")

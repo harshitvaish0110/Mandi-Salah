@@ -11,6 +11,18 @@ UNIT_ALIASES = {
     "bag": "bag", "bags": "bag", "bori": "bag", "bora": "bag", "बोरी": "bag", "बोरा": "bag",
 }
 
+_REPORTED_MASS_UNITS = {
+    "quintal": "quintal", "quintals": "quintal", "qtl": "quintal", "qtls": "quintal",
+    "kg": "kg", "kilogram": "kg", "kilograms": "kg",
+    "mt": "tonne", "tonne": "tonne", "tonnes": "tonne", "metric ton": "tonne", "metric tons": "tonne",
+    "metric tonne": "tonne", "metric tonnes": "tonne",
+}
+
+
+def reported_mass_unit(label: object) -> str | None:
+    """Market reports must specify a mass unit. A package count does not establish its weight."""
+    return _REPORTED_MASS_UNITS.get(" ".join(label.lower().split())) if isinstance(label, str) else None
+
 
 def canonical_unit(unit: str) -> str:
     try:

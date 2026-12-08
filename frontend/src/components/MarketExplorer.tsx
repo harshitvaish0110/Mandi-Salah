@@ -2,11 +2,13 @@ import { Component, useEffect, useMemo, useRef, useState, type FormEvent, type R
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { answerHref, ask, type Advice, type Dashboard } from '../lib/api'
 import { findCrop } from '../lib/crops'
-import { day, mandiName, num, rupees, useUi, vehicleName } from '../lib/i18n'
+import { day, mandiName, num, quintals, rupees, useUi, vehicleName } from '../lib/i18n'
+import { weatherSummary } from '../lib/holdWeather'
 import { getMine } from '../lib/mine'
 import { emptyStart, getMarketPlan, menuRows, sortedChoices, startFromAnswer, startFromSlots,
   type Choice, type MarketPlan, type MarketPoint, type MarketSort, type Start } from '../lib/marketPlan'
 import { Note, Plate, Segmented } from './ui'
+import ArrivalComparison from './ArrivalComparison'
 
 type ViewState = { marketAdvice?: Advice; marketStart?: Start | null }
 type MapRenderer = (points: MarketPoint[], name: (key: string) => string, open: (key: string) => void) => ReactNode
@@ -28,7 +30,7 @@ function defaultStart(state: ViewState | null, crop: string): Start | null {
   const mine = getMine()
   if (!mine) return null
   const s = startFromSlots(mine.slots, mine.lat != null && mine.lon != null ? {lat: mine.lat,lon: mine.lon} : null)
-  if (mine.slots.crop !== crop) return { ...s, quantity: '', variety: '', transport_x: null }
+  if (mine.slots.crop !== crop) return { ...s, quantity: '', variety: '', transport_x: null, storage_exposure: null }
   return s
 }
 
@@ -76,7 +78,7 @@ export default function MarketExplorer({ data, renderMap }: { data: Dashboard; r
     try {
       const result = await ask({ slots: { crop, district:start.district||null, village:start.village||null,
         quantity:Number(start.quantity), unit:start.unit, variety:start.variety||null, vehicle:start.vehicle||null,
-        transport_x:start.transport_x }, lat:start.lat, lon:start.lon, lang })
+        transport_x:start.transport_x, storage_exposure:start.storage_exposure }, lat:start.lat, lon:start.lon, lang })
       if (result.status === 'need_more') { editStart(); return }
       navigate(answerHref(result), { state: result })
     } catch {
@@ -148,14 +150,16 @@ export default function MarketExplorer({ data, renderMap }: { data: Dashboard; r
   if (start?.district) follow.set('district',start.district)
   if (start?.variety) follow.set('variety',start.variety)
   const evaluated=f?.options?.length||0
-  const verdict=f?.action==='hold'||f?.action==='store'
+  const verdict=f?.hold_weather?.effect==='conditional' || f?.hold_weather?.effect==='sell'
+    ? weatherSummary(f.hold_weather, lang)
+    : f?.action==='hold'||f?.action==='store'
     ? tr(`The engine suggests ${f.action==='store'?'storing':'waiting'} for ${f.hold_days} days.`,`${f.hold_days} दिन ${f.action==='store'?'भंडारण':'रुकने'} का सुझाव है।`)
     : f?.action==='sell_msp'?tr('The engine suggests government procurement. Confirm registration, quality and centre availability before travel.','सरकारी ख़रीद का सुझाव है। जाने से पहले पंजीकरण, गुणवत्ता और केंद्र जाँचें।')
     : null
   return <section className="panel mt-5 min-w-0 p-4 sm:p-5" aria-labelledby="explore-title">
     <header className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="h-sec" id="explore-title">{start?tr('Options near you','आपके पास के विकल्प'):tr('Browse mandi prices','मंडी भाव देखें')}</h2>
     <p>{start ? [start.lat!=null?'GPS':plan?.origin.label||[start.village,start.district].filter(Boolean).join(', '),
-      start.quantity && (f?.qty_qtl ? num(f.qty_qtl)+' '+tr('quintals','क्विंटल') : start.quantity+' '+start.unit)].filter(Boolean).join(' · ')
+      start.quantity && (f?.qty_qtl ? quintals(f.qty_qtl)+' '+tr('quintals','क्विंटल') : start.quantity+' '+start.unit)].filter(Boolean).join(' · ')
       : tr('All reporting mandis in Uttar Pradesh','उत्तर प्रदेश में भाव भेजने वाली सभी मंडियाँ')}</p>
     {plan?.origin.how.startsWith('district')&&<p>{tr('Distances start from the approximate district centre.','दूरी ज़िले के अनुमानित केंद्र से है।')}</p>}
     </div><div className="my-2 flex flex-wrap items-center gap-2"><Link className="btn btn-line" to={'/dashboard/saved?'+follow}>{tr('Follow this crop','यह फ़सल सहेजें')}</Link>
@@ -197,6 +201,7 @@ export default function MarketExplorer({ data, renderMap }: { data: Dashboard; r
       {verdict&&<p className="my-3 font-bold">{verdict}</p>}
       {f && <div className="my-2 flex flex-wrap items-center gap-2"><button type="button" className="btn btn-line" disabled={openingPlan} onClick={openFullPlan}>
         {openingPlan ? tr('Opening selling plan…','बिक्री योजना खुल रही है…') : tr('Open full selling plan','पूरी बिक्री योजना देखें')}</button>
+        {f.qty_qtl != null && f.qty_qtl > 0 && <span className="cap">{tr('Record each buyer’s quantity, price and your costs in the selling plan.','बिक्री योजना में हर खरीदार से तय मात्रा, भाव और अपना ख़र्च भरें।')}</span>}
         {openError && <p role="alert">{tr('Could not open the selling plan. Try again.','बिक्री योजना नहीं खुली। फिर कोशिश करें।')}</p>}</div>}
       {rows.some(r=>r.advised) && !matches.some(r=>r.advised) && <p className="my-2 font-bold text-caution">{tr('Your original recommendation is outside the selected filters.','पहले सुझाया गया विकल्प चुनी हुई सीमाओं से बाहर है।')}</p>}
       {f?.msp_centre && !f.msp_centre.centre && <p>{tr('No centre location was verified. The estimated MSP comparison uses the mandi trip as a proxy.','केंद्र की जगह की पुष्टि नहीं हुई। MSP के अनुमान में मंडी तक की दूरी ली गई है।')}</p>}
@@ -228,6 +233,7 @@ export default function MarketExplorer({ data, renderMap }: { data: Dashboard; r
         {r.advised&&<p className="my-1"><Plate>{tr('Recommended for this load','इस माल के लिए सुझाव')}{f?.action==='move'&&f.gain_total!=null?' · '+tr(`${rupees(f.gain_total)} more than ${name(f.compare_mandi||'')}`,`${name(f.compare_mandi||'')} से ${rupees(f.gain_total)} अधिक`):f?.action==='sell_here'?' · '+tr('Nearest comparable mandi','निकटतम तुलनीय मंडी'):''}</Plate></p>}
         <p>{r.official?tr('Government MSP','सरकारी MSP'):tr('Reported price','दर्ज भाव')} {rupees(r.price)}/{tr('qtl','क्विंटल')} · {r.date?day(r.date,lang,true):tr('Confirm buying at the centre','केंद्र पर ख़रीद की पुष्टि करें')}</p>
         {r.transport!=null&&<p>{tr('Transport','भाड़ा')} {rupees(r.transport)} · {tr('Take-home','हाथ में')} {rupees(r.net??0)}</p>}
+        {r.buyer === 'mandi' && <ArrivalComparison arrivals={r.arrivals} qty={f?.qty_qtl} />}
         {r.unusual&&<p className="my-2 font-bold text-caution">{tr('Unusual price · confirm before travelling','असामान्य भाव · निकलने से पहले पुष्टि करें')}</p>}
       </li>)}</ul>}
       <p className="mt-4 flex flex-wrap gap-1.5"><Plate>{tr('Prices: Agmarknet via data.gov.in','भाव: एगमार्कनेट, data.gov.in से')}</Plate>

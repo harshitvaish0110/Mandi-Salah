@@ -3,7 +3,18 @@
 export type AnswerLang = 'hi' | 'awadhi' | 'bhojpuri' | 'en'
 export type Action = 'move' | 'sell_here' | 'hold' | 'store' | 'sell_msp' | 'no_price' | 'no_location' | 'msp_only'
 
+export interface Arrivals {
+  typical_qtl: number
+  days: number
+  first_date: string
+  last_date: string
+  source: string
+  reported_product?: { en: string; hi: string }
+  above_typical: boolean
+}
+
 export interface Option {
+  arrivals?: Arrivals | null
   cls?: string
   market: string
   date: string
@@ -79,6 +90,17 @@ export interface MspCentre {
     lat: number; lon: number } | null
 }
 
+export type StorageExposure = 'covered' | 'exposed'
+export interface HoldWeather {
+  status: 'rain' | 'clear' | 'unavailable'
+  source: string
+  from_date: string
+  to_date: string
+  risk_date?: string
+  rain_mm?: number
+  effect: 'sell' | 'conditional' | 'protected' | 'none'
+}
+
 export interface Facts {
   action: Action
   crop: string
@@ -104,6 +126,7 @@ export interface Facts {
   price_check?: boolean
   options?: Option[]
   fleet?: Record<string, number>          // vehicle -> quintals a trip (costs.yaml)
+  hold_weather?: HoldWeather
   hold_days?: number
   p10?: number
   p50?: number
@@ -131,6 +154,7 @@ export interface Slots {
   district: string | null
   vehicle: string | null
   transport_x?: number | null   // the farmer's own transport cost, as a multiple of our estimate
+  storage_exposure?: StorageExposure | null
   parser: 'llm' | 'rules'
   also?: AlsoLoad[]             // the other crops named in the same question
 }
@@ -196,6 +220,23 @@ export const ask = (body: AskBody) =>
 export const getAnswer = (id: string, lang?: AnswerLang, q?: string) => {
   const qs = new URLSearchParams({ ...(lang ? { lang } : {}), ...(q ? { q } : {}) }).toString()
   return call<Advice>(`/api/answer/${encodeURIComponent(id)}${qs ? `?${qs}` : ''}`)
+}
+
+export interface RemainingMandis {
+  quantity_qtl: number
+  today: string
+  full_load_mandi: Pick<Option, 'market' | 'date' | 'net_total'> | null
+  reason?: 'no_location'
+  compared: Words | null
+  variety_found: boolean | null
+  options: (Option & { commission: number; handling: number; gross: number })[]
+  names_hi: Record<string, string>
+}
+
+export function getRemainingMandis(id: string, quantity: number, signal: AbortSignal) {
+  return call<RemainingMandis>(`/api/answer/${encodeURIComponent(id)}/remaining-mandis`, {
+    method: 'POST', signal, body: JSON.stringify({ quantity_qtl: quantity }),
+  })
 }
 
 /** A follow-up: a change of one thing comes back as a new answer to open; a question about this answer as one of its

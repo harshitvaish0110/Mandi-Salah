@@ -256,7 +256,7 @@ export default function Dashboard() {
         next.delete('class')
         next.delete('buyer')
         const start = location.state?.marketStart ?? (location.state?.marketAdvice ? startFromAnswer(location.state.marketAdvice) : null)
-        setParams(next, { state: start ? { marketStart: { ...start, variety: '' } } : null })
+        setParams(next, { state: start ? { marketStart: { ...start, variety: '', storage_exposure: null } } : null })
       }} />
       {error ? <Note kind="stop" role="alert">{error}</Note> : loading ? <Loading>{c.loading}</Loading> : (
         <Suspense fallback={<Loading>{c.loading}</Loading>}>

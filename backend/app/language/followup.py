@@ -12,7 +12,7 @@ from . import compose, llm
 from .rules_parser import _TOKEN, _plain
 from .slots import Slots
 
-CHANGES = ("crop", "variety", "quantity", "village", "district", "vehicle")
+CHANGES = ("crop", "variety", "quantity", "village", "district", "vehicle", "storage_exposure")
 
 # what each topic covers, for the LLM; the keys are what the eval scores
 TOPICS = {
@@ -90,8 +90,11 @@ def rules_topic(text: str) -> str:
     return best if scores[best] else "none"
 
 
-def classify(text: str, crop: str | None = None) -> tuple[str, str]:
+def classify(text: str, crop: str | None = None, *, weather: bool = False) -> tuple[str, str]:
     """(topic, who picked it: 'llm' or 'rules')."""
+    if weather and _hits(text, {"weather", "rain", "rainfall", "barish", "baarish", "barkha", "mausam",
+                                "बारिश", "बरसात", "बरखा", "वर्षा", "मौसम"}):
+        return "hold_weather", "rules"
     data = llm.structured(SYSTEM, f"Crop: {crop or 'unknown'}\nQuestion: {text}", SCHEMA)
     if data and data.get("topic") in (*TOPICS, "none"):
         return data["topic"], "llm"
@@ -105,10 +108,12 @@ def parts_for(facts: dict, topic: str) -> list[str]:
     have = compose.values_for(facts, "en")
     usable = [k for k in ("msp_centre_near", "msp_quality", "msp_allowance", "msp_centre_how", "msp_centre_needs")
               if set(compose._PH.findall(compose.templates()["en"][k])) <= set(have)]
+    if topic == "hold_weather":
+        return [k for k in plan if k.startswith(("weather_", "action_conditional"))]
     if topic == "why_this_mandi":
-        return [k for k in plan if k.startswith("action_") or k in ("variety_used", "variety_missing")]
+        return [k for k in plan if k.startswith(("action_", "weather_")) or k in ("variety_used", "variety_missing")]
     if topic == "price_outlook":
-        return [k for k in plan if k.startswith("outlook")]
+        return [k for k in plan if k.startswith(("outlook", "weather_", "action_conditional"))]
     if topic == "msp_and_dates":
         return [k for k in plan if k in MSP_STATUS] or (["action_sell_msp"] if facts["action"] == "sell_msp" else [])
     if topic == "schemes":

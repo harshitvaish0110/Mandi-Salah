@@ -11,11 +11,30 @@ Built by Team KisanOps for the AI Kaushal Hackathon 2026 (InMobi and the Governm
 - A farmer asks in their own words, for example "मेरे पास 40 क्विंटल आलू है, बाराबंकी में, आज बेचूं या रुकूं?"
 - The engine finds nearby mandis with a recent price. It compares them like for like (same variety and grade) and
   ranks them by **net take-home for this load**, after per-trip transport, commission and handling.
+- Each mandi also shows the farmer's **load in quintals beside typical daily arrivals** for the crop.
+  Open the comparison to see the reporting dates, number of days and source. Where a report covers a named
+  product such as white potato, the comparison names it. A load above the median gets a reminder to confirm
+  a buyer for the full quantity before travelling. Arrivals measure what reached the mandi. Buyer demand can differ.
+- Under **Buyer confirmations**, enter each buyer's agreed quantity, price per quintal, and the total
+  transport and other costs you pay for that sale. Blank costs count as ₹0. The plan shows your
+  take-home from each buyer, total confirmed value, total costs on those sales and the quintals left to sell.
+  Agreements stay on this device and can be edited or removed individually.
+  **Estimated take-home for the whole load** adds the take-home from confirmed buyers to the best estimated
+  return on the remaining quintals after mandi transport and charges. When buyers take the full load,
+  the figure is the confirmed take-home alone. The plan also shows how much more or less you would keep
+  compared with selling the entire load at the best mandi. Both estimates use the same market reports.
+  The engine works out trips and charges separately for the unsold quantity and the full load, so each
+  can have a different best mandi. Open **Compare mandis** to see the prices, trips and charges for the balance.
 - The answer comes back in the farmer's language. It shows:
   - a 14-day outlook drawn as a panchang calendar
   - the odds that waiting pays
   - MSP status from coded rules
   - the source and date of every price
+- When prices favour holding, Mandi Salah checks the next three local days of precipitation near the farmer.
+  The pilot trigger is a forecast of at least 10 mm on any one day. For an exposed load the engine compares
+  immediate sale options again. With dry cover it keeps the holding option, and if cover is unknown it asks.
+  If the forecast is unavailable, the answer says so and uses the price evidence. The historical backtest
+  and its reported gains exclude this live weather check.
 - On **WhatsApp** the same advice comes back as a text, with a link to the full page. The farmer can answer in pieces
   (crop and load first, then the village, or a shared location), and the dialect is kept across messages.
   Webhook: `/api/whatsapp/webhook`.
@@ -53,9 +72,15 @@ The language model only understands the question and words the answer: Claude wh
 |---|---|
 | Live daily prices | data.gov.in, *Current Daily Price of Various Commodities* (Agmarknet) |
 | Price history, Oct 2025 onward | data.gov.in, *Variety-wise Daily Market Prices* |
+| Short-term precipitation at the farm | [Open-Meteo](https://open-meteo.com/en/docs), using coordinates rounded to 0.1° |
+| Recent reported arrivals | [UP Krishi Vipran](https://www.upkrishivipran.in/) for selected crops in Barabanki, Lucknow and Safdarganj, plus the [e-NAM trade dashboard](https://enam.gov.in/trading-details) where it publishes matching volumes and units |
 | Price and arrival history, 2019 – Oct 2025 | CEDA Agri Market Data, Ashoka University |
 | MSP and procurement windows | Government of India (CCEA) releases; UP announcements |
 | Mandi list and locations | Agmarknet master data; OpenStreetMap (Nominatim); road distance from OSRM |
+
+The load check uses the median of at least three reporting days from one source in the last 14 calendar days.
+The latest report must be at most seven days old. Missing days are excluded and historical rows with unverified
+units are ineligible. Mandis with too few comparable reports show that recent arrivals are unavailable.
 
 ## Run it (Windows)
 
@@ -64,6 +89,7 @@ C:\Users\harsh\.venvs\mandi-salah\Scripts\activate
 cd backend
 copy .env.example .env          # then add your own keys; never commit .env
 python -m app.collectors.run datagov
+python -m app.collectors.run arrivals
 python -m uvicorn app.main:app --port 8000
 python -m pytest -q             # 90 tests
 
